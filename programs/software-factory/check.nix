@@ -7,15 +7,28 @@
 # commands, Tailscale - and each records how it was called.
 # On Linux the egress rules also go through `nft --check`, the same validation
 # NixOS runs when it builds the host.
+# Takes default.nix's arguments, and names only those it uses itself.
 {
   pkgs,
   lib ? pkgs.lib,
-}:
+  mkSkillsCheck,
+  ...
+}@args:
 
 let
-  factory = import ./. { inherit pkgs lib; };
+  factory = import ./. args;
 
   policy = factory.managedSettingsValue;
+  mainPushDeny = [
+    "Bash(git push * main)"
+    "Bash(git push * main:**)"
+    "Bash(git push * *:main)"
+  ];
+  # How the two carve-outs end that would otherwise forbid chief's job.
+  chiefCarveOuts = [
+    "the harness put to the user (`state answer`)"
+    "by any route but `harness-dry-run` or `claude-relay`"
+  ];
   policyAssertions = [
     {
       ok = policy.forceLoginMethod == "claudeai";
@@ -38,8 +51,62 @@ let
       msg = "gh pr merge must not be denied: agents may merge when the user asks";
     }
     {
+      ok = policy.permissions.denyInsteadOfPrompting;
+      msg = "denyInsteadOfPrompting must be set, or a session waits overnight on a prompt nobody answers";
+    }
+    {
+      # Force pushes are allowed, so these alone keep `main` from the obvious
+      # push.
+      ok = lib.all (r: lib.elem r policy.permissions.deny) mainPushDeny;
+      msg = "the deny rules must keep every push to main";
+    }
+    {
+      # Claude Code reads a trailing `:*` as the legacy prefix form, where an
+      # earlier `*` is literal, so such a rule never matches.
+      ok =
+        !lib.any (
+          r: lib.hasSuffix ":*)" r && lib.hasInfix "*" (lib.removeSuffix ":*)" r)
+        ) policy.permissions.deny;
+      msg = "a deny rule mixes * with a trailing :*, so it never matches";
+    }
+    {
       ok = lib.all (lib.elem "$defaults") (lib.attrValues policy.autoMode);
       msg = "every autoMode list must keep \"$defaults\", or it drops the built-in rules";
+    }
+    {
+      ok = lib.any (
+        e: lib.hasPrefix "Chief: " e && lib.hasInfix factory.chief.job e
+      ) policy.autoMode.allow;
+      msg = "autoMode.allow must hold the Chief entry with chief's whole job";
+    }
+    {
+      ok = lib.hasInfix factory.chief.job factory.chief.instructions.text;
+      msg = "~/chief/CLAUDE.md must hold chief's whole job";
+    }
+    {
+      ok = !lib.any (r: lib.hasInfix "chief" r || lib.hasInfix "factory-ctl" r) policy.permissions.allow;
+      msg = "the managed allow list must hold no chief or factory-ctl rule, or every session on the box gets it";
+    }
+    {
+      ok =
+        builtins.fromJSON factory.chief.settings.text == {
+          permissions.allow = [
+            "Bash(chief *)"
+            "Bash(factory-ctl wait-deploy *)"
+          ];
+        };
+      msg = "~/chief/.claude/settings.json must allow chief and factory-ctl wait-deploy, and nothing else";
+    }
+    {
+      # An entry that words a carve-out without the exception blocks chief's job.
+      ok = lib.all (
+        carveOut:
+        let
+          pieces = lib.splitString carveOut (lib.concatLines policy.autoMode.allow);
+        in
+        lib.length pieces > 1 && lib.all (lib.hasPrefix ", outside the Chief entry") (lib.tail pieces)
+      ) chiefCarveOuts;
+      msg = "every carve-out that names `state answer` or the real login must end with \", outside the Chief entry\"";
     }
   ];
   failedPolicy = lib.filter (a: !a.ok) policyAssertions;
@@ -48,14 +115,14 @@ let
   gcrootsAuto = "${work}/gcroots/auto";
   tmpDir = "${work}/tmp";
 
-  # Records every call as one line: the program name, then its arguments.
-  recorder =
-    name:
-    pkgs.writeShellScriptBin name ''
-      echo "${name} $*" >>"$CALLS"
-    '';
-
-  fakeClaude = recorder "claude-factory";
+  # The flavor wrapper. LOCKED says whether its caller holds the factory's lock,
+  # and it fails when ${work}/claude-fails exists.
+  fakeClaude = pkgs.writeShellScriptBin "claude-factory" ''
+    locked=yes
+    ! ${lib.getExe pkgs.flock} --nonblock "$HOME/.claude/.factory.lock" true || locked=no
+    echo "claude-factory $* LOCKED=$locked" >>"$CALLS"
+    [ ! -e "$work/claude-fails" ]
+  '';
   fakeClaudeUnwrapped = pkgs.writeShellScriptBin "claude" ''
     echo "claude $* GH_TOKEN=$GH_TOKEN PWD=$PWD" >>"$CALLS"
   '';
@@ -64,14 +131,25 @@ let
     claude = fakeClaude;
     claudeUnwrapped = fakeClaudeUnwrapped;
     ghToken = "${work}/gh-token";
+    label = "factory-test";
+    lockSeconds = 1;
   };
 
-  relinkSkills = factory.mkRelinkSkills { lockSeconds = 1; };
+  applySetup = factory.mkApplySetup {
+    claude = fakeClaude;
+    # Long enough that a busy machine still frees the lock within the wait.
+    lockSeconds = 5;
+  };
 
   ctl = factory.mkCtl {
     opsStateDir = "${work}/ops";
     deployRepo = "owner/nixos";
     deployWorkflow = "deploy-factory.yml";
+    deployHost = "software-factory-lenovo";
+    profile = "${work}/profiles/system";
+    currentSystem = "${work}/current-system";
+    waitAttempts = 4;
+    waitSeconds = 0;
     inherit gcrootsAuto tmpDir;
   };
 
@@ -109,12 +187,25 @@ let
   gcOnPressure = factory.mkGcOnPressure { gcBelowFreePercent = 10; };
 
   # An in-memory systemd: a unit is active while a file named after it exists.
-  # Answers `is-active --quiet` for the deploy's health gate from $SSHD_UP.
+  # Answers `is-active --quiet` for the deploy's health gate from $SSHD_UP, and
+  # `show -p MainPID --value` from what the matching unit files hold, and
+  # `list-units` with the files matching its patterns.
   fakeSystemctl = pkgs.writeShellScriptBin "systemctl" (builtins.readFile ./fakes/systemctl.sh);
 
-  # GitHub's CLI, for `resolve` and `deploy`. Repositories come from
+  # Prints a fixed table, as `systemd-cgtop -b` does.
+  fakeCgtop = pkgs.writeShellScriptBin "systemd-cgtop" (builtins.readFile ./fakes/systemd-cgtop.sh);
+
+  # The real one: escaping is pure string work.
+  systemdEscape = pkgs.writeShellScriptBin "systemd-escape" ''
+    exec ${pkgs.systemd}/bin/systemd-escape "$@"
+  '';
+
+  # GitHub's CLI, for `resolve`, `deploy` and `wait-deploy`. Repositories come from
   # $GH/user-repos.json; a dispatched workflow run gets id 42, and it fails
-  # when $GH/run-fails exists.
+  # when $GH/run-fails exists. Deployments come from the files fakeCurl reads,
+  # and asking for them fails when $GH/github-down exists. Each time they are
+  # asked for, the next line of $GH/steps runs, so a test can change the world
+  # between two looks.
   fakeGh = pkgs.writeShellScriptBin "gh" (builtins.readFile ./fakes/gh.sh);
 
   # GitHub's REST API for the deploy script. GETs are answered from files in
@@ -151,7 +242,7 @@ let
     ];
   };
 
-  skillsCheck = (import ../agents { inherit pkgs lib; }).skills.mkCheck factory.admin.skills;
+  skillsCheck = mkSkillsCheck factory.admin.skills;
 
   nftCheck = ''
     echo "nft --check: egress rules"
@@ -180,8 +271,8 @@ pkgs.runCommand "shell-tests"
       pkgs.flock
       remoteControl.repo
       remoteControl.admin
-      relinkSkills
-      (import ../skills-link { inherit pkgs; })
+      remoteControl.chief
+      applySetup
       ctl
       boot
       deploy
@@ -189,6 +280,8 @@ pkgs.runCommand "shell-tests"
       crashLog
       gcOnPressure
       fakeSystemctl
+      fakeCgtop
+      systemdEscape
       fakeGh
       fakeCurl
       fakeNix
@@ -198,7 +291,7 @@ pkgs.runCommand "shell-tests"
     ];
     inherit work;
     repoArgs = lib.escapeShellArgs factory.remoteControlArgs.repo;
-    adminArgs = lib.escapeShellArgs factory.remoteControlArgs.admin;
+    homeArgs = lib.escapeShellArgs factory.remoteControlArgs.home;
     adminSettings = factory.admin.settings;
   }
   ''

@@ -4,6 +4,10 @@
 
   networking.hostName = "software-factory";
 
+  # Whose GitHub approval `chief merge` asks for: one login. In /etc, so root
+  # owns it and no agent can change it.
+  environment.etc."kategory/approver".text = "infernowork97\n";
+
   myConfig = {
     # The agent account commits as infernowork97, a secondary account kept for
     # the factory. main is guarded by a ruleset (pull request required, no force
@@ -22,6 +26,7 @@
     factory = {
       # HP Omen 15-ax005 (4 cores / 8 threads, 12 GB).
       size = "medium";
+      label = "factory-omen";
 
       # Deploys are pulled from this repository (modules/nixos/server/ops.nix).
       deploy.repo = "infernowork97/nixos";

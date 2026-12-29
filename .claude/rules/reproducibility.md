@@ -48,16 +48,3 @@ Every path an effect touches is in exactly one class.
   activation or unit ran last.
 - Replace atomically (write, then rename), so a reader never sees a half
   state.
-
-### Known violations
-
-Not fixed yet. Each makes the result depend on prior state.
-
-| Case | Why the result depends on prior state |
-|---|---|
-| Macs: flavors share `~/.claude` | the flavor launched last wins |
-| Macs: rebuild writes the base settings | running sessions lose their flavor extras |
-| Factory: settings written at server start | stale until some server restarts |
-| Macs: `rm -rf ~/.claude/skills` | also deletes Claude's own `synced/` |
-
-Do not copy these patterns into new code.

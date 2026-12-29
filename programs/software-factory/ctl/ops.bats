@@ -3,10 +3,10 @@
 
 load ../test_helper
 
-@test "deploy: dispatches the workflow on main and waits for it" {
+@test "deploy: dispatches the workflow on main for this factory alone and waits for it" {
   factory-ctl deploy
 
-  called "gh workflow run deploy-factory.yml --repo owner/nixos --ref main"
+  called "gh workflow run deploy-factory.yml --repo owner/nixos --ref main -f host=software-factory-lenovo"
   called "gh run watch 42 --repo owner/nixos --exit-status"
 }
 
@@ -28,6 +28,12 @@ load ../test_helper
   factory-ctl reboot
 
   called "systemctl start --no-block factory-reboot.service"
+}
+
+@test "poweroff: starts its fixed root unit" {
+  factory-ctl poweroff
+
+  called "systemctl start --no-block factory-poweroff.service"
 }
 
 @test "gc: starts its fixed root unit" {

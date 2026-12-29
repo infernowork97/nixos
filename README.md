@@ -19,19 +19,33 @@ NixOS configuration for `software-factory`, a headless HP Omen laptop at home th
 
 ---
 
+## Agent harness
+
+The agent harness lives in [Ivy-Apps/kategory](https://github.com/Ivy-Apps/kategory).
+This repo consumes it as the `kategory` flake input: change it there, then bump
+the input here. A rebuild installs its `claude-kategory` and `state` on every
+personal machine. Kategory also picks the Claude Code version, so
+`nix flake update kategory` is the only bump. How to use it:
+[docs/KATEGORY.md](https://github.com/Ivy-Apps/kategory/blob/main/docs/KATEGORY.md).
+
+To run kategory's latest `main` without a rebuild, also install it in your nix
+profile. Keep the quotes: zsh can read `#` as a glob character.
+
+```shell
+nix profile add "github:Ivy-Apps/kategory#claude-kategory"
+nix profile upgrade --refresh claude-kategory   # update it later
+```
+
+**The nix profile copy wins.** It comes first on `PATH`, so a kategory bump here
+does not change the `claude-kategory` you run. `type -a claude-kategory` lists
+both. To go back to the rebuild's copy, run `nix profile remove claude-kategory`.
+
+---
+
 ## Key Programs
 
-**NixVim** — `programs/nvim/`  
-Full Neovim config via NixVim. LSP client config lives in `programs/nvim/languages/`; language binaries are installed via `modules/home/languages/`. Supports Haskell, TypeScript, Elixir, Nix, D2, YAML, and MDC.
-
-**Claude Code** — `programs/claude-code/`  
-Three flavors (`claude`, `claude-ts`, `claude-web-ui`) with shared base settings, MCP server wiring, and a custom statusline binary. Each flavor wraps the `claude` CLI and writes `~/.claude/settings.json` and `~/.claude/CLAUDE.md` at launch.
-
-**Agents** — `programs/agents/`  
-Agent-agnostic configuration shared by every coding agent. `core.md`, `trivial.md` and `AGENTS.md` compose the instructions: `core.md` applies to every agent, subagent roles included; each agent program installs it the way its tool expects (Claude Code reads only `~/.claude/CLAUDE.md`, so that is where it lands). Agent-specific code stays in that agent's own program.
-
-**Skills** — `programs/agents/skills/`  
-Agent skills pinned in the flake. Third-party sets are declared as `flake = false` inputs and installed from an explicit allowlist; custom skills are plain `SKILL.md` files under `programs/agents/skills/custom/`. Each Claude flavor relinks `~/.claude/skills` at launch from its own set. `nix flake check` validates every skill's frontmatter.
+**NixVim** - `programs/nvim/`  
+Full Neovim config via NixVim. LSP client config lives in `programs/nvim/languages/`; language binaries are installed via `modules/home/languages/`. Supports Haskell, TypeScript, Elixir, Lean, Nix, D2, YAML, and MDC.
 
 ---
 

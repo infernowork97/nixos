@@ -1,0 +1,3 @@
+# actionlint's config. Empty: no workflow here needs an ignore. Kategory's
+# shell-actionlint passes it by path, so the file must exist.
+{}

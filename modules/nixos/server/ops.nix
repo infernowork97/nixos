@@ -1,19 +1,20 @@
 # Root operations the agent account may trigger without sudo: deploying main
-# (pulled from GitHub on a timer), rolling back, rebooting and collecting
-# garbage, plus factory-crash-log, which only boot starts. Each is a fixed unit
-# that takes no input; polkit lets the agent account start exactly agentUnits
-# and nothing else. Any process of that account can start them, which is an
-# accepted availability risk - see docs/adr/0007-software-factory.md.
+# (pulled from GitHub on a timer), rolling back, rebooting, powering off and
+# collecting garbage, plus factory-crash-log, which only boot starts. Each is a
+# fixed unit that takes no input; polkit lets the agent account start exactly
+# agentUnits and nothing else. Any process of that account can start them, which
+# is an accepted availability risk - see docs/adr/0007-software-factory.md.
 {
   config,
   lib,
   pkgs,
   root,
+  inputs,
   ...
 }:
 let
   cfg = config.myConfig.factory.deploy;
-  factory = import "${root}/programs/software-factory" { inherit pkgs lib; };
+  factory = import "${root}/adapters/software-factory.nix" { inherit inputs pkgs; };
   stateDir = "/var/lib/factory-ops";
 
   deploy = factory.mkDeploy {
@@ -36,6 +37,7 @@ let
   agentUnits = [
     "factory-rollback.service"
     "factory-reboot.service"
+    "factory-poweroff.service"
     "factory-gc.service"
   ];
 
@@ -69,20 +71,22 @@ in
     };
     environment = lib.mkOption {
       type = lib.types.str;
-      default = "software-factory";
-      description = "The GitHub environment deployments are created for.";
+      default = config.networking.hostName;
+      defaultText = lib.literalExpression "config.networking.hostName";
+      description = "The GitHub environment deployments are created for, one per factory.";
     };
   };
 
   config = {
     # A fine-grained token of the repository owner: this repository only,
     # Deployments read and write, nothing else. Root-only, unlike the bot's.
-    myConfig.secrets.factory-deploy-token = { };
+    myConfig.secrets.factory-deploy-token.owner = "root";
 
     systemd.services = {
       factory-deploy = oneshot "Deploy the pending GitHub deployment of main" (lib.getExe deploy);
       factory-rollback = oneshot "Roll back to the previous system generation" "${lib.getExe maintenance} rollback";
       factory-reboot = oneshot "Reboot, unless booted less than 10 minutes ago" "${lib.getExe maintenance} reboot";
+      factory-poweroff = oneshot "Power off" "${lib.getExe maintenance} poweroff";
       factory-gc = oneshot "Keep two generations per profile and collect garbage" "${lib.getExe maintenance} gc";
       factory-gc-pressure = oneshot "Collect garbage when less than ${toString gcBelowFreePercent}% of / is free" (
         lib.getExe gcOnPressure

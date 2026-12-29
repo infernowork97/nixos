@@ -1,4 +1,8 @@
-# Software factory runbook
+# Software factory guide
+
+A **software factory** is a headless NixOS box that runs Claude Code agents for
+you. You steer them from the Claude app on the phone (Remote Control). They
+work in git worktrees, push branches as a bot account and open pull requests.
 
 How to stand up, use and recover the `software-factory` box, step by step.
 The design and its accepted risks are in `docs/adr/0007-software-factory.md`.
@@ -157,10 +161,11 @@ the private half back.
 ### 8. The box's secrets **[operator]**
 
 ```sh
-just factory-secrets
+just factory-secrets <host>
 ```
 
-It asks, in order, for:
+It creates `secrets/hosts/<host>.yaml` if it is missing, then asks, in order,
+for:
 
 1. **Your sudo password**, to read the operator key from step 6.
 2. **A new admin password**, typed twice. Save it in Bitwarden as
@@ -184,6 +189,8 @@ git push
 ```
 
 Delete the temporary copies of the tokens.
+
+</details>
 
 ---
 
@@ -302,7 +309,7 @@ Accept each host key with `yes` the first time.
 ### 15. Give the box its GitHub key **[operator]** then **[browser]**
 
 ```sh
-just factory-gh-key
+just factory-gh-key <host>
 ```
 
 This creates the key on the box and prints its public half
@@ -316,8 +323,7 @@ This creates the key on the box and prints its public half
 ### 16. Log in to Claude on the box **[factory]**
 
 ```sh
-ssh factory@software-factory
-claude-factory
+just factory-claude-login <host>
 ```
 
 1. Choose **Claude account with subscription**, not an API key: the box
@@ -372,9 +378,17 @@ a sentence to docs/SOFTWARE-FACTORY.md and open a PR". You should get:
 Merge it in the browser, or ask the agent to merge it. It never merges on its
 own.
 
+</details>
+
 ---
 
-## Part 3 - Daily use
+## Part 6 - Daily use
+
+Starting work, chief, running the box, adding repositories, status, logs and
+Lean.
+
+<details>
+<summary><b>Daily use</b></summary>
 
 - **Start work [phone]:** Claude app > Code > the repository's server > new
   session, e.g. `/grill-me`. Each session works in its own git worktree. Up
@@ -388,7 +402,7 @@ own.
   | `/restart-repo <name>` | restart a wedged server, or apply a deploy to it |
   | `/terminate-sessions [name]` | end live sessions; servers keep running |
   | `/status` | servers, sessions, local work, last deploy |
-  | `/stats` | RAM, disk, CPU, the agents' memory cap |
+  | `/stats` | RAM, disk, CPU, agents' memory, temperatures, fan, battery: each normal, warning or critical, then a health verdict |
   | `/free-disk` | plan, confirm, then prune pushed worktrees, caches and garbage |
   | `/deploy [rollback]` | Part 4 |
   | `/reboot`, `/gc` | root operations through fixed units |
@@ -421,10 +435,16 @@ absorb the overlap. The store collects garbage when free disk drops below
 
 ## Part 4 - Changing the box (deploy)
 
-Change the configuration with a pull request, merge it, then deploy `main`:
+<details>
+<summary><b>Deploy, roll back, break glass</b></summary>
 
-- **[phone]** `/deploy` in the admin server, or
-- **[browser]** Actions > **Deploy software-factory** > Run workflow, on `main`.
+### Deploy main
+
+- **[phone]** `/deploy` in a factory's admin server deploys that factory, or
+- **[phone]** tell chief to deploy its factory, or
+- **[browser]** Actions > **Deploy software factories** > Run workflow, on
+  `main`. Pick **host**: `all` (the default) deploys every factory; a host name
+  deploys that one only.
 
 What happens:
 
@@ -494,7 +514,15 @@ just factory-deploy        # then the admin password for sudo
     both tokens;
   - [browser] claude.ai > Settings > Account: remove the box from Trusted
     devices and sign out of all sessions;
-  - [browser] login.tailscale.com > Machines: remove `software-factory`.
+  - [browser] login.tailscale.com > Machines: remove `<host>`.
+
+  For a new age key, first replace the host's key line in `.sops.yaml` with
+  its marker line (see [Adding a new factory](#adding-a-new-factory)), then
+  `just factory-generate-age-key <host>`.
+
+</details>
+
+---
 
 ## Troubleshooting
 

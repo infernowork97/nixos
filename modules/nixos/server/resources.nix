@@ -69,6 +69,25 @@ let
         maxFree = 30;
       };
     };
+
+    # 8 cores / 16 threads, 64 GB (e.g. a ThinkPad T15p Gen 2).
+    # Three builds at a time, four cores each, leaving the agents four threads.
+    large = {
+      agents = {
+        high = "48G";
+        max = "52G";
+      };
+      builds = {
+        high = "28G";
+        max = "32G";
+        jobs = 3;
+        cores = 4;
+      };
+      disk = {
+        minFree = 20;
+        maxFree = 60;
+      };
+    };
   };
 
   size = sizes.${config.myConfig.factory.size};
@@ -79,7 +98,7 @@ in
     description = ''
       The machine the server runs on, which sets its memory, build and disk
       limits. `small` is 2 vCPU / 4 GB, `medium` 4 cores / 8 threads / 12 GB (the
-      HP Omen), `standard` 8 vCPU / 16 GB.
+      HP Omen), `standard` 8 vCPU / 16 GB, `large` 16 threads / 64 GB.
     '';
   };
 
@@ -114,9 +133,11 @@ in
       # first line for a path, and NixOS's 00-nixos.conf sorts before tmp.conf.
       tmpfiles.rules = [ "q /tmp 1777 root root 3d" ];
 
-      # Under sustained memory pressure, oomd kills the heaviest process in a
-      # user slice - in practice a compiler - instead of letting the kernel
-      # choose.
+      # Under sustained memory pressure, oomd kills the heaviest cgroup in a
+      # user slice, a whole unit or scope with every process in it, instead of
+      # letting the kernel choose. A GHCi left in claude-rc@ would take the
+      # server and every session with it, so it runs in its own scope under
+      # ghci.slice (kategory's programs/haskell/ghcid.sh).
       oomd = {
         enable = true;
         enableUserSlices = true;

@@ -35,7 +35,7 @@ lives on the box and decrypts only `secrets/hosts/software-factory.yaml`.
 
 ---
 
-## Quick start — where the tools come from
+## Quick start - where the tools come from
 
 `nix develop .#factory-install` carries `sops`, `age`, `mkpasswd` and `jq`.
 Every recipe below runs inside it on the operator machine.
@@ -269,13 +269,13 @@ sops.secrets.my-new-secret = {
 
 ## Rotating the age key
 
-If the private key is compromised, follow all four steps — skipping any one of them leaves you exposed.
+If the private key is compromised, follow all four steps - skipping any one of them leaves you exposed.
 
 1. **Rotate the actual secrets** in every upstream service (generate new passwords, revoke old API tokens, etc.). The attacker already has your plaintext values; changing the SOPS wrapper does not invalidate stolen credentials.
 
 2. **Generate a new age key** on the machine and update `.sops.yaml` with the new public key (see "Adding a new machine" for the `.sops.yaml` format).
 
-3. **Rotate the SOPS Data Encryption Key (DEK).** `sops updatekeys` only re-wraps the outer key — it leaves the inner DEK unchanged, so anyone with the old private key and git history can still decrypt. Force a full DEK rotation with:
+3. **Rotate the SOPS Data Encryption Key (DEK).** `sops updatekeys` only re-wraps the outer key - it leaves the inner DEK unchanged, so anyone with the old private key and git history can still decrypt. Force a full DEK rotation with:
 
    ```bash
    sops -r -i secrets/common.yaml

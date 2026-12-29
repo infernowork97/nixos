@@ -1,19 +1,18 @@
 ---
 paths:
   - "modules/secrets.nix"
+  - "modules/secrets-check/**"
   - "secrets/**"
   - "hosts/**"
   - "just/secrets.just"
   - "docs/SOPS.md"
   - "docs/adr/0005-*"
-  - "programs/claude-code/default.nix"
-  - "programs/claude-code/lib.nix"
-  - "programs/claude-code/secret-guard*"
   - "modules/home-manager.nix"
-  - "modules/home/claude-code.nix"
   - "modules/home/factory/claude-factory.nix"
   - "modules/nixos/user.nix"
   - "modules/nixos/server/ops.nix"
+  - "modules/nixos/server/nix.nix"
+  - "modules/nixos/server/factory-defaults.nix"
   - "modules/nixos/server/tailscale.nix"
   - "modules/nixos/server/users.nix"
 ---
@@ -30,12 +29,14 @@ Every secret has a **scope**, which picks the file it is read from:
 
 `modules/secrets.nix` holds the registry, the age key path and the expansion
 into `sops.secrets`. A host declares what it provides in one line
-(`myConfig.secrets.figma-token = { };`) and says nothing at all about secrets it
+(`myConfig.secrets.gh-token = { };`) and says nothing at all about secrets it
 does not have. `scope` is explicit rather than inferred because the module
 system merges all definitions and erases where each came from.
 
 **A declaration is a promise, and absence is a feature.** Declaring a secret
-asserts the value exists in the matching file; a missing file is a build error.
+asserts the value exists in the matching file; a missing file or a missing key
+is a build error. `checks.secrets-missing-key` holds that against a fixture
+(`modules/secrets-check`).
 Not declaring one is how a host opts out, so anything depending on a secret must
 key off its availability and disable itself where it is absent - never assume
 every host has every secret, and never add a placeholder value to make a build
@@ -44,11 +45,7 @@ pass. That placeholder is exactly what this design removed.
 Home Manager receives `secretsConfig` (`name -> path`, declared secrets only)
 through `extraSpecialArgs`, alongside `userConfig` and `themeConfig`.
 `programs/` takes it as a plain parameter and stays host-agnostic: it gates on
-what it was handed, it never looks a host up. `programs/claude-code` is the
-worked example - catalog entries name the secrets they need
-(`env.FIGMA_API_KEY = "figma-token"`), unavailable entries are dropped before
-any flavor sees them, and names are validated against the full catalog so a typo
-still aborts while an unavailable server stays silent.
+what it was handed, it never looks a host up.
 
 **Paths only, never values.** `sops.secrets.<n>.path` is a build-time string and
 producing it decrypts nothing. `builtins.readFile` on a decrypted path would

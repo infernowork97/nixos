@@ -1,6 +1,7 @@
-# The Remote Control servers: the admin agent's, always on, and one per enabled
-# repository in ~/repos as instances of the claude-rc@ user unit, plus the boot
-# unit that clones the declared repositories and starts the enabled ones.
+# The Remote Control servers: the admin agent's and chief's, always on, and one
+# per enabled repository in ~/repos as instances of the claude-rc@ user unit,
+# plus the boot unit that clones the declared repositories and starts the
+# enabled ones.
 {
   root,
   inputs,
@@ -14,19 +15,18 @@
 }:
 
 let
-  claude = import "${root}/adapters/claude-code.nix" {
-    inherit
-      root
-      pkgs
-      inputs
-      lib
-      ;
+  claude = inputs.kategory.lib.claude-code {
+    inherit pkgs lib;
+    profiles.factory = [ factory.profile ];
     theme = themeConfig;
     secrets = secretsConfig;
+    # Where `chief admin` starts its session: the admin agent's project.
+    adminFolder = "${config.home.homeDirectory}/admin";
   };
-  factory = import "${root}/programs/software-factory" { inherit pkgs lib; };
-  playwright = import "${root}/programs/playwright" { inherit pkgs; };
-  kotlin = import "${root}/programs/kotlin" { inherit pkgs; };
+  factory = import "${root}/adapters/software-factory.nix" { inherit inputs pkgs; };
+  inherit (import "${root}/adapters/kategory.nix" { inherit inputs pkgs; }) playwright;
+  kotlin = import "${root}/adapters/kotlin.nix" { inherit inputs pkgs; };
+  harnessDryRun = inputs.kategory.lib.harness-dry-run { inherit pkgs; };
 
   remoteControl = factory.mkRemoteControl {
     claude = claude.factory.wrapper;
@@ -34,14 +34,16 @@ let
     ghToken =
       secretsConfig.gh-token
         or (throw "software-factory: the host must declare myConfig.secrets.gh-token for gh");
+    inherit (osConfig.myConfig.factory) label;
   };
 
-  relinkSkills = factory.mkRelinkSkills { };
+  applySetup = factory.mkApplySetup { claude = claude.factory.wrapper; };
 
   ctl = factory.mkCtl {
     opsStateDir = "/var/lib/factory-ops";
     deployRepo = osConfig.myConfig.factory.deploy.repo;
     deployWorkflow = "deploy-factory.yml";
+    deployHost = osConfig.networking.hostName;
   };
 
   # A systemd unit's PATH holds only systemd's own directories. Agents need
@@ -68,6 +70,11 @@ let
   serverService = {
     Environment = [
       "PATH=${path}"
+      # Nobody watches a session: wait out 429s and usage limits, never end the turn (#473).
+      "CLAUDE_CODE_RETRY_WATCHDOG=1"
+      # The launcher `state next` names after a context handover: it starts
+      # the successor session and ends this one. By name, from the profile.
+      "AGENT_RELAY=claude-relay"
     ]
     ++ lib.mapAttrsToList (name: value: "${name}=${value}") (
       playwright.env // kotlin.android.env // gitOverrides
@@ -79,36 +86,56 @@ let
       "ANTHROPIC_AUTH_TOKEN"
       "ANTHROPIC_BASE_URL"
     ];
+    # Defence in depth, not a boundary: a process started through
+    # `systemd-run --user` runs outside this unit and outside the flag.
+    NoNewPrivileges = true;
   };
 
   # A deploy must not end the sessions it is running under, the admin
   # session that requested it included. Servers pick up a new configuration
   # when they are next restarted (factory-ctl restart, or a reboot).
   keepOld.X-SwitchMethod = "keep-old";
+
+  # The token-usage listener must be up before a session reports to it.
+  serverUnit = keepOld // {
+    Wants = [ "state-listener.service" ];
+    After = [ "state-listener.service" ];
+  };
 in
 {
-  imports = [ ./admin.nix ];
+  imports = [
+    ./admin.nix
+    ./chief.nix
+    inputs.kategory.homeModules.state-listener
+  ];
 
-  # The flavor wrapper puts /qa's runtime on PATH, but Remote Control sessions
-  # run the unwrapped binary, so the factory installs it in the profile.
+  services.state-listener.enable = true;
+
+  # The flavor wrapper puts the profile's runtime (listed in kategory's
+  # programs/agents/profiles/base/profile.nix) on PATH, but Remote Control
+  # sessions run the unwrapped binary, so the factory installs it in the profile.
   home = {
     packages = [
       claude.factory.wrapper
+      claude.factory.relay
+      claude.factory.chief
       ctl
-      playwright.qa
-    ];
+      factory.apkServe
+      harnessDryRun.cli
+    ]
+    ++ claude.factory.runtime;
 
     file = claude.factory.agentFiles;
 
-    # After home.packages, whose generation keeps this farm alive.
-    activation.relinkClaudeSkills = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
-      run ${lib.getExe relinkSkills} ${claude.factory.wrapper.skillFarm}
+    # A failure ends the activation, so it comes after the user units load.
+    activation.applyClaudeSetup = lib.hm.dag.entryAfter [ "reloadSystemd" ] ''
+      run ${lib.getExe applySetup}
     '';
   };
 
   systemd.user.services = {
     "claude-rc@" = {
-      Unit = keepOld // {
+      Unit = serverUnit // {
         Description = "Claude Code Remote Control for ~/repos/%i";
       };
       Service = serverService // {
@@ -124,7 +151,7 @@ in
     # is a build rather than this small server; ManagedOOMPreference would not
     # help, as oomd ignores it on a user unit under a root-owned slice.
     claude-rc-admin = {
-      Unit = keepOld // {
+      Unit = serverUnit // {
         Description = "Claude Code Remote Control for the factory admin agent";
       };
       Service = serverService // {
@@ -132,6 +159,26 @@ in
         Restart = "always";
         RestartSec = 10;
         MemoryMin = "512M";
+      };
+      Install.WantedBy = [ "default.target" ];
+    };
+
+    # Chief's entry on the phone, outside the enabled set and always restarted
+    # like admin's. No MemoryMin: it is not the way into the box.
+    claude-rc-chief = {
+      Unit = serverUnit // {
+        Description = "Claude Code Remote Control for chief, which manages the other agents";
+      };
+      Service = serverService // {
+        # Claude Code stops an idle session's background shells under critical
+        # memory pressure, and chief waits on one, `chief watch`. Read only from
+        # the environment Claude Code starts with, so only this server's own
+        # sessions have it: kategory's relay clears it for a handover's successor
+        # and for an agent `chief start` starts.
+        Environment = serverService.Environment ++ [ "CLAUDE_CODE_DISABLE_BG_SHELL_PRESSURE_REAP=1" ];
+        ExecStart = lib.getExe remoteControl.chief;
+        Restart = "always";
+        RestartSec = 10;
       };
       Install.WantedBy = [ "default.target" ];
     };
@@ -162,12 +209,28 @@ in
     };
   };
 
-  systemd.user.timers.factory-root-shells = {
-    Unit.Description = "Root the repositories' main dev shells daily";
-    Timer = {
-      OnCalendar = "daily";
-      Persistent = true;
+  systemd.user = {
+    # Every GHCi session's scope (kategory's programs/haskell/ghcid.sh, 16G
+    # each) lands in this slice, capped together so a few warm sessions cannot
+    # starve the box. 5G is about half of the agents' cap on the Omen (the
+    # `medium` row of modules/nixos/server/resources.nix), so live sessions keep
+    # the other half.
+    # Past it the kernel kills inside the slice, never claude-rc@. No MemoryHigh:
+    # its reclaim stall is the pressure that makes oomd kill a whole unit.
+    # checks.ghci-scope-names (flake.nix) pins this name to ghcid.sh and
+    # ctl/memory.sh.
+    slices.ghci = {
+      Unit.Description = "GHCi sessions of the quick typecheck and test runners";
+      Slice.MemoryMax = "5G";
     };
-    Install.WantedBy = [ "timers.target" ];
+
+    timers.factory-root-shells = {
+      Unit.Description = "Root the repositories' main dev shells daily";
+      Timer = {
+        OnCalendar = "daily";
+        Persistent = true;
+      };
+      Install.WantedBy = [ "timers.target" ];
+    };
   };
 }

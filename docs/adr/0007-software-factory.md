@@ -23,6 +23,8 @@ coverage of the platforms involved; Haskell itself is cached on both.
   sessions, free disk and request root operations, all through `factory-ctl`.
   It changes runtime state only; anything persistent goes through a pull
   request to this repository and a deploy. See "The admin agent" below.
+- **Chief manages the other agents.** A second always-on server
+  (`claude-rc-chief`) serves `~/chief`. See "Chief" below.
 - **SSH is for the one-time setup and recovery**: the `/login`, the bot's key,
   the break-glass deploy.
 - **Built by `lib.mkNixosServer`**, which imports `modules/nixos/server` and none
@@ -66,11 +68,21 @@ On the box:
     endpoint. The units also unset those variables.
   - Sessions start in auto mode, where a classifier reviews actions, and bypass
     mode cannot be entered.
-  - Deny rules cover pushing to `main`, plain force pushes and reading the
-    credentials.
-  - An `autoMode.allow` exception lets the classifier pass
-    `git push --force-with-lease` to a feature branch, which rebasing a pull
-    request needs. The classifier still judges where the push goes.
+  - Deny rules cover pushing to `main` and reading the credentials.
+  - An `autoMode.allow` exception lets the classifier pass any force push,
+    `--force-with-lease`, `--force`, `-f` or a `+<refspec>`, to a feature
+    branch, which rebasing a pull request needs. The classifier still judges
+    where the push goes. This replaces the choice of #294, which allowed only
+    `--force-with-lease` and denied plain force pushes: GitHub's branch
+    protection is the control, not the agent.
+  - An allow rule and an `autoMode.allow` exception both pass
+    `harness-dry-run`, which the classifier would deny as self-replication.
+    It runs the harness on Haiku in a throwaway HOME under `$TMPDIR`. Neither
+    covers a plain `claude` launch.
+  - An allow rule and an `autoMode.allow` exception both pass `apk-serve`. It
+    serves one APK through a transient `systemd-run --user` unit on port 3099,
+    inside the tailnet-only range, for 4 h after the last call. Neither covers
+    other servers, other ports or persistent units.
   - Deny rules match command text and are not a boundary, so they are a
     backstop to the classifier and to the account's own lack of privilege.
 - Nix builds are always sandboxed, and `factory` is an allowed but never a
@@ -79,6 +91,30 @@ On the box:
   `secrets/hosts/software-factory.yaml` and nothing else in `secrets/`.
 - Memory is capped per account and oomd kills the heaviest build first, so
   runaway compilation cannot starve the services that keep the box reachable.
+
+## No session waits overnight
+
+Nobody answers a prompt on an unattended run, so sessions stay in auto mode
+and never wait on one:
+
+- `permissions.denyInsteadOfPrompting` refuses what would ask. The session
+  moves on, and a refusal reaches the agent as a tool error.
+- `trust.sh` records the one-time dialogs a session would wait on, auto mode's
+  first read outside the working directory among them.
+- The `autoMode.allow` entries cover what the classifier blocked in past runs
+  though it was the task's own work: a session starts in one worktree and works
+  in others, in `~/.10x` and in `/tmp`. `autoMode.environment` describes that
+  layout. Both keep `"$defaults"`.
+- Three things stay blocked: an agent answering its own question to the user,
+  a launch with the real login outside `harness-dry-run` and `claude-relay`,
+  and skipping git hooks. Chief alone is excepted from the first two, within
+  the limits of its `Chief` entry.
+- The managed settings set neither `soft_deny` nor `hard_deny`. Kategory's user
+  settings replace the built-in soft denies with one, Secret Values.
+  `hard_deny` keeps its defaults.
+- The deploy token is readable by root alone. `NoNewPrivileges` on the Remote
+  Control units is defence in depth, not a boundary: `systemd-run --user`
+  starts processes outside them.
 
 ## Billing
 
@@ -116,8 +152,8 @@ These are deliberate, and recorded so they are not mistaken for oversights.
 - **Any `factory` process can trigger the root operations.** polkit tells
   callers apart by uid only, and the admin agent and the repository agents
   share one, so a prompt-injected repository agent could also deploy, roll
-  back, reboot or collect garbage. That costs availability, not secrets: none
-  of these units reveals the Claude login, the SSH key or a token, and a deploy
+  back, reboot, power off or collect garbage. That costs availability, not
+  secrets: none of these units reveals the Claude login, the SSH key or a token, and a deploy
   only ever builds the current tip of `main`, never an older commit of it.
   Reboots are refused within 10 minutes of boot so a loop cannot keep the box
   down. Each run is recorded for `factory-ctl status` and in the journal.
@@ -133,12 +169,13 @@ These are deliberate, and recorded so they are not mistaken for oversights.
   host so a rebuilt server clones them itself; that only bootstraps them, and
   after the first clone the enabled set in
   `~/.local/state/factory/enabled` decides what boot starts.
-- The flavor wrapper rewrites shared files under `~/.claude` at launch. The
-  launcher runs it once under a lock and starts each server from the unwrapped
-  binary, so concurrent starts cannot race.
+- The flavor wrapper rewrites shared files under `~/.claude` at launch. Every
+  deploy's Home Manager activation and every server start run it once under one
+  lock, so they cannot race, and each server starts from the unwrapped binary.
+  A failed write fails the activation, after the user units are loaded.
 - Workspace trust is written into `~/.claude.json` by the launcher, because a
   server without a terminal cannot ask for it.
-- `factory-cache-check` reuses the darwin cache guard against this host.
+- `cache-check-x86_64-linux` runs the cache guard against this host.
 
 ## The admin agent
 
@@ -154,8 +191,9 @@ others, serving `~/admin` instead of a repository.
   `~/.claude/skills` for every agent of the account, so skills placed there
   would reach the repository agents too.
 - **One tested CLI.** Every skill calls `factory-ctl`, which is idempotent,
-  refuses with exit code 2 whatever would end live sessions or touch worktrees
-  with local work, and is exercised by `checks.shell-tests`. The skills
+  refuses with exit code 2 whatever would end live sessions, or stop a
+  repository with local work, and is exercised by `checks.shell-tests`. A
+  restart keeps local work, so only live sessions refuse it. The skills
   add judgement - which repository, whether to force - and phone-sized output.
 - **Always on.** `claude-rc-admin` is outside the enabled set, restarts
   always, and keeps its memory with `MemoryMin`. A deploy does not restart it
@@ -182,8 +220,8 @@ and taking no input (`modules/nixos/server/ops.nix`):
   only after a health gate (Tailscale running, sshd active, GitHub reachable).
   Otherwise it switches back. Pulling rather than pushing keeps every
   credential to the server out of GitHub.
-- `factory-rollback`, `factory-reboot` and `factory-gc` may be started by
-  `factory` through one polkit rule. GC keeps the current and previous
+- `factory-rollback`, `factory-reboot`, `factory-poweroff` and `factory-gc`
+  may be started by `factory` through one polkit rule. GC keeps the current and previous
   generation of every profile, which is all a rollback reaches. It trims a
   user's profiles as that user, since the paths there are that user's to choose.
   `factory-ctl root-shells` runs daily and roots, in `~/.gcroots/<repo>`, the

@@ -21,6 +21,7 @@ secrets/        - sops-encrypted: common.yaml (global) + hosts/<hostname>.yaml
 deslop/         - the architecture rules `deslop check .` enforces, and their baseline
 .claude/rules/  - path-scoped detail for agents: each file's `paths:` says when it loads
 ```
+A rule loads only on a Read of a matching path: read code with Read, or Read its rule yourself.
 
 ## Reproducibility
 
@@ -43,8 +44,9 @@ see `docs/adr/0008-deslop-enforces-the-architecture.md`.
 
 ### `programs/` - program logic lives here
 
-Plain Nix functions (not NixOS/HM modules) returning an attrset of derivations.
-They know nothing of hosts, users or activation, so home modules and dev shells reuse them.
+Plain Nix functions (not NixOS/HM modules) returning an attrset of derivations
+or plain Nix values, such as an agent profile. They know nothing of hosts,
+users or activation, so home modules and dev shells reuse them.
 
 ### `modules/home/` - thin wiring into Home Manager
 
@@ -74,7 +76,8 @@ program needs a flake input.
 
 ## Adding a New Program
 
-1. Create `programs/<name>/default.nix` as a plain function returning an attrset of derivations.
+1. Create `programs/<name>/default.nix` as a plain function returning an attrset of derivations
+   or plain Nix values.
 2. Create `modules/home/<name>.nix` as a thin HM wrapper that imports it via `root`.
 3. Register the HM module in `modules/home/factory/default.nix`.
 4. Optionally import `programs/<name>` directly in any `shells/` that need it.
@@ -84,27 +87,25 @@ program needs a flake input.
 **Run the narrowest rung that covers the edit; `just check` runs once, at the end.**
 `nix flake check` evaluates every host: never iterate with it.
 
-1. A skill, subagent role or instruction `.md` edit: `nix build --no-link .#checks.x86_64-linux.agents`,
-   `.#checks.x86_64-linux.claude-config` (size ceilings, `just skill-budget` prints them)
-   and `.#checks.x86_64-linux.typos`, plus `python-tests` when the analyzer under
-   its skill changed.
-2. A `programs/<x>` edit: build that program's check - `claude-code`, `claude-config`,
-   `python-tests` and `shell-embedded` for `programs/claude-code`, `shell-tests` for `programs/skills-link`, every
+1. A `.claude/skills` edit: `nix build --no-link .#checks.x86_64-linux.skills`
+   and `.#checks.x86_64-linux.typos`.
+2. A `programs/<x>` edit: build that program's check - `shell-tests` for
+   `programs/software-factory`, `shell-script-tests` for other `.bats` suites, every
    `nvim-*` and `just tech lua` for `programs/nvim`, `nvim-kotlin` plus
-   a `software-factory` host eval for `programs/kotlin`, `shell-tests`,
-   `playwright`, `qa` (Linux only) and `just tech ts` for `programs/playwright`, `typos` - as `nix build --no-link .#checks.x86_64-linux.<name>`.
+   a `software-factory` host eval for `programs/kotlin`, `typos` - as
+   `nix build --no-link .#checks.x86_64-linux.<name>`.
 3. A `modules/` or `hosts/` edit: evaluate the touched host only, with
    `nix eval --raw .#nixosConfigurations.software-factory.config.system.build.toplevel.drvPath`.
    An added, moved or re-pointed import: `nix develop -c just architecture`.
 4. A `.github/` edit: `nix build --no-link .#checks.x86_64-linux.zizmor` and
    `just tech shell`.
-5. A script or recipe: `nix develop -c just tech <name>` (`shell`, `python`).
-6. `just quick-check` before handing back mid-work: lint, architecture, format and every
-   `checks` derivation for this system. On Linux that evaluates one host, for
-   `software-factory-activation`.
-7. `just check` once on the final state, run as the Checks rules in
-   `programs/agents/AGENTS.md` say. Never after a docs-only edit, and never
-   with a build, lint or test chained in front of it.
+5. A `.md` edit or a moved file: `just links`.
+6. A script or recipe: `nix develop -c just tech <name>` (`shell`, `python`).
+7. `nix develop -c just quick-check` before handing back mid-work: lint,
+   architecture, format and every `checks` derivation for this system. On
+   Linux that evaluates each factory (`<factory>-activation`).
+8. `nix develop -c just check` once on the final state. Never after a
+   docs-only edit or behind a chained build, lint or test.
 
 ## Dependency Updates
 
@@ -122,18 +123,25 @@ Details: `.claude/rules/dependency-updates.md`, loaded when touching the flake.
 Details: `.claude/rules/secrets.md`, loaded when touching secrets or modules that
 declare them.
 
-## Agent Configuration
+## Agent harness
 
-**`programs/agents/` is agent-agnostic. Agent-specific code lives in that
-agent's own program.**
+**The agent harness lives in [Ivy-Apps/kategory](https://github.com/Ivy-Apps/kategory),
+consumed here as `inputs.kategory`. Change it there, then bump the input here.**
 
-Details: `.claude/rules/agent-configuration.md`, loaded under `programs/agents`,
-`programs/claude-code` and `adapters/`. Read it before editing the skill catalog,
-the subagent catalog or a flavor.
+Its rules, ADRs, vision and install docs live there too.
+`adapters/kategory.nix` binds every kategory path nixos uses besides its `lib`,
+`packages` and `homeModules`.
+
+Personal machines install kategory's `claude-kategory` and `state` as they are
+(`modules/home/agents.nix`). Kategory's lock picks the Claude Code version.
+
+nixos owns one profile, `factory` (`programs/software-factory/profile/`). Change it here.
+Two places pass it to kategory's `lib.claude-code` as `profiles`:
+`modules/home/factory/claude-factory.nix` and the shell checks in `flake.nix`.
 
 ## Software factory
 
-**`software-factory` is a headless server whose agents are driven from a phone
+**A software factory is a headless server whose agents are driven from a phone
 via Claude Code Remote Control. Its configuration must never change another
 host.**
 

@@ -1,7 +1,7 @@
 name: Mutation
 
-# Mutation testing of the Python modules and the /qa wallet and kit. Advisory:
-# outside `just check` and never a required check. A pull request runs
+# Mutation testing of the Python modules. Advisory: outside
+# `just check` and never a required check. A pull request runs
 # `just mutation-diff` against its own base branch, so a stacked one diffs
 # against its parent, and a failed run does not fail it. The weekly and manual
 # runs test every mutant, and fail when the run does, as nobody reads them
@@ -37,7 +37,7 @@ jobs:
           ref: ${{ github.event.pull_request.head.sha }}
           fetch-depth: 0
 
-      - uses: cachix/install-nix-action@75c75c31ebece974e48ebc36b4ad125bd97bd97b # v31.11.3
+      - uses: cachix/install-nix-action@382a9ed9481c7c1f94f68b72ef105b3417c73877 # v32.1.0
         with:
           extra_nix_config: |
             experimental-features = nix-command flakes

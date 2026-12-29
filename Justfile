@@ -25,17 +25,17 @@ format *ARGS:
 
 # `--inputs-from .` resolves nixpkgs through flake.lock, so this is the same
 # build the `typos` flake check runs in CI. Runs unwrapped, so it sees only the
-# committed .typos.toml — never the private global allowlist, exactly like CI.
+# committed .typos.toml - never the private global allowlist, exactly like CI.
 #
 # Spell check all files (pinned to flake.lock; identical to CI)
 typos *ARGS:
     nix run --inputs-from . nixpkgs#typos -- {{ ARGS }}
 
-# Holds words that must not be disclosed, so it is committed nowhere — seeded
-# once by home activation, then left unmanaged. Path mirrors programs/typos,
-# which is the source of truth. Note that already-running Neovim instances keep
-# the old list until their typos_lsp restarts: <leader>ad does that for you,
-# editing by hand does not.
+# Holds words that must not be disclosed, so it is committed nowhere - seeded
+# once by home activation, then left unmanaged. Path mirrors kategory's
+# programs/typos, which is the source of truth. Note that already-running
+# Neovim instances keep the old list until their typos_lsp restarts: <leader>ad
+# does that for you, editing by hand does not.
 #
 # Edit the private global typos allowlist in Neovim
 typos-edit:
@@ -60,6 +60,9 @@ quick-check: lint architecture (format "--ci") (_build-checks ".*")
 #
 # Run one technology's checks, every `<NAME>-*` flake check, with no host evaluation
 tech NAME: (_build-checks (NAME + "-.*"))
+
+# Check Markdown links and anchors offline, as CI does
+links: (_build-checks "links")
 
 # Builds this system's checks whose name matches `pattern`. Matching nothing
 # fails: a typo in a group name must not pass with nothing built. A pass prints
@@ -88,27 +91,36 @@ _build-checks pattern:
     }
     echo "All good (${#checks[@]})"
 
-# The ceilings live in programs/claude-code/budget.json; checks.claude-config
-# fails above them.
+# Advisory, and never part of `check`: see docs/adr/0010-mutation-testing.md.
+# Mutates what mutation-targets.toml lists. Writes .mutation/mutation-diff.{json,md};
+# tool output goes to .mutation/mutation.log.
 #
-# Print instruction, skill listing and per-agent sizes against their ceilings
-skill-budget:
+# List the mutants on the lines changed since the merge-base with `base`
+mutation-diff $base="origin/main": (_kategory "mutation" "diff" base)
+
+# List every mutant of the mutated Python logic
+mutation: (_kategory "mutation" "full")
+
+# Runs kategory's package PKG as this flake's lock pins it. `--impure` on
+# purpose: `getFlake` keeps this flake's `follows`, so kategory builds with
+# this nixpkgs; `--inputs-from .` would drop them. The `''` names the
+# expression itself as the installable: without it `nix run` reads the first of
+# ARGS as an attribute path into the expression.
+[private]
+_kategory PKG *ARGS:
+    nix run --impure --expr '(builtins.getAttr builtins.currentSystem (builtins.getFlake (toString ./.)).inputs.kategory.packages).{{ PKG }}' '' -- {{ ARGS }}
+
+# In the shell-tests check's environment. Runs one after another: its programs
+# have the fixed work dir /tmp/factory-check baked in.
+#
+# Run one bats suite `n` times in a row, stopping at the first failure
+bats-repeat file n="20":
     #!/usr/bin/env bash
     set -euo pipefail
     system=$(nix eval --impure --raw --expr builtins.currentSystem)
-    report=$(nix build --no-link --print-out-paths ".#checks.$system.claude-config.report")
-    cat "$report"
-
-# Advisory, and never part of `check`: see docs/adr/0010-mutation-testing.md.
-# Writes .mutation/mutation-diff.{json,md}; tool output goes to .mutation/mutation.log.
-#
-# List the mutants on the lines changed since the merge-base with `base`
-mutation-diff $base="origin/main":
-    nix run .#mutation -- diff "$base"
-
-# List every mutant of the mutated Python and TypeScript logic
-mutation:
-    nix run .#mutation -- full
+    # shellcheck disable=SC2016 # the inner bash expands them
+    nix develop ".#checks.$system.shell-tests" -c bash -c \
+      'for i in $(seq "$1"); do bats "$2" || { echo "failed on run $i of $1" >&2; exit 1; }; done' _ {{ n }} {{ file }}
 
 # Run all checks (lint + architecture + format + spell + flake check)
 check:

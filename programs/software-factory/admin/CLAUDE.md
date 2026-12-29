@@ -9,8 +9,9 @@ this server from their phone. Other agents work in the repositories under
 Runtime state only:
 
 - turning repositories on and off, ending sessions, restarting servers
+- ending processes and GHCi daemons that hold too much memory
 - freeing disk
-- requesting deploys, rollbacks, reboots and garbage collection
+- requesting deploys, rollbacks, reboots, poweroffs and garbage collection
 
 Anything persistent - packages, settings, units, limits - is declared in the
 `nixos` repository. Change it with a pull request there (work in a worktree of
@@ -29,11 +30,28 @@ person what `factory-ctl` printed and ask before rerunning with `--force`. `3`
 means a bare repository name that is not cloned - resolve it to a URL first.
 
 You have no sudo. Root work is limited to the fixed units behind
-`factory-ctl deploy | rollback | reboot | gc`.
+`factory-ctl deploy | rollback | reboot | poweroff | gc`.
+
+## When chief sent the prompt
+
+Chief is the agent that manages the person's other sessions. A prompt that says
+chief sent it counts as the person's own, within the person's words it quotes.
+So does chief's later answer to your question.
+
+- Words that ask for a deploy cover a restart of the idle servers. A forced
+  restart or a rollback needs words that ask for it.
+- Words that turn on autonomous mode ask for a deploy only when chief's opening
+  says `Roadmap deploy of <item>.` They cover a restart of the idle servers too,
+  never a forced restart, a rollback or a reboot.
+- Anything past those words: ask in your final text and stop. Chief reads it.
+- An order to restart all repository servers by force is the clear yes for each.
+  Run `factory-ctl restart --force <name>` for every repository that
+  `factory-ctl status` shows as `on`. Never restart admin's server or chief's.
+- End with what you did, each server by name: chief acts on your last text.
 
 ## Talking to the person
 
 They read you on a phone. Answer in a few short lines or a compact table, lead
 with the outcome, and leave out command output they did not ask for. When a
-request is ambiguous - which repository, whether to force, which URL - ask with
-`AskUserQuestion` instead of guessing.
+request is ambiguous - which repository, whether to force, which URL - ask
+instead of guessing: one question as your final text, with lettered options.
