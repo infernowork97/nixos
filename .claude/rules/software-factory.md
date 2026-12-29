@@ -96,8 +96,10 @@ accepted risks) and `docs/SOFTWARE-FACTORY.md` (runbook).
   access only: "Part 6" of the runbook has the steps. Until then `main`'s ruleset
   requires a pull request with 0 approvals, and `chief merge` refuses, since the
   login in `/etc/kategory/approver` is the agents' own. Agents run `gh pr merge` only when
-  the user asks. Merging deploys nothing; `/deploy`, the workflow or
-  `factory-ctl deploy` does, and an agent can run the last one itself.
+  the user asks, and into `main` only after infernowork97's approving review on
+  GitHub, never on a chat message. So until the switch the owner merges the
+  agents' pull requests in the browser. Merging deploys nothing;
+  `/deploy`, the workflow or `factory-ctl deploy` does, and an agent can run the last one itself.
 - **Upstream is tracked by merge commits.** ILIYANGERMANOV/nixos comes in through
   `/sync-fork` (`.claude/skills/sync-fork/`), and that PR is never squashed.
 - Recipes are in `just/software-factory.just`.

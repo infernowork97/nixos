@@ -10,8 +10,9 @@ requests.
 - Never commit to `main` or push it: `main` is protected and the push would
   be rejected anyway. Never change git's push or tracking config: a bare
   `git push` under `push.default upstream` pushed to `main`.
-- Run `gh pr merge` only when the user asks; never enable auto-merge. Under
-  `/10x-engineer`, their chat approval of a named PR is that ask.
+- Never merge a pull request unless the user asks; never enable auto-merge. A
+  merge into `main` also needs infernowork97's approval as a GitHub review of
+  that pull request. A chat message is not approval.
 - Flakes only see files git tracks. Run `git add -N <new files>`
   (intent-to-add, nothing really staged) before any `nix build`, `nix run` or
   `nix develop` that needs them.

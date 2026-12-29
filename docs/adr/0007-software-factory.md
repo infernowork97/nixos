@@ -132,9 +132,9 @@ These are deliberate, and recorded so they are not mistaken for oversights.
   that gets past the classifier can use the Claude login and the agent account's GitHub
   access, merge a pull request and run `factory-ctl deploy`. That is why the
   account is a throwaway, and why nothing of value beyond it lives on the
-  server. `/10x-engineer` merges only a pull request the user approved in chat,
-  at the commit they approved or a clean rebase of it. That is the skill's rule,
-  not GitHub's: nobody can approve their own pull request here, so GitHub
+  server. Agents merge into `main` only a pull request infernowork97 approved
+  in a GitHub review. Until the bot account is live that is a rule for the
+  agents, not GitHub's: nobody can approve their own pull request, so GitHub
   requires no approval.
   On suspicion: revoke the account's keys and token, sign the server out of the
   Claude account, rebuild.
@@ -301,6 +301,8 @@ network, and the repository changed owner. What changed, and what it costs:
   so GitHub, not a skill's rule, keeps a merge from happening without the owner.
   Until the switch, agents are infernowork97, the rulesets require 0 approvals,
   and `chief merge` refuses because the approver is the agents' own login.
+  No agent merges into `main` until then: a chat message is not approval, so the
+  owner merges in the browser.
 - **Poweroff.** `factory-poweroff` joins the root units. A laptop that is off
   stays off until someone switches it on by hand, which is the worst an agent
   can do with it.

@@ -176,7 +176,8 @@ a file through a move or rename (`git log --follow`).
   `modules/home/factory/claude-factory.nix` sets no `adminFolder`.
 - `remoteControlArgs` in `programs/software-factory/default.nix`: 3 sessions per
   repository.
-- `programs/software-factory/profile/agent.md`: merge only when the user asks.
+- `programs/software-factory/profile/agent.md`: merge only when the user asks,
+  and into `main` only after infernowork97's approval as a GitHub review.
 - `/deploy` never bumps kategory, and `.github/dependabot.yml` ignores it.
 - `.sops.yaml` and `secrets/`: the server has its own age key.
 - `flake.nix`: `nixpkgs` on `nixos-26.05`, and no `nix-darwin`, `lanzaboote`,

@@ -66,7 +66,7 @@ let
     }
     {
       ok = !lib.any (lib.hasPrefix "Bash(gh pr merge") policy.permissions.deny;
-      msg = "gh pr merge must not be denied: agents may merge when the user asks";
+      msg = "gh pr merge must not be denied: agents may merge when the user asks and approved on GitHub";
     }
     {
       ok = policy.permissions.denyInsteadOfPrompting;

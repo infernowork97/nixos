@@ -93,9 +93,11 @@ Copy the key (`tskey-auth-...`) somewhere temporary for step 8.
 Agents push as infernowork97 itself until [Part
 6](#part-6---move-the-agents-to-a-bot-account) moves them to a bot. That account
 can merge its own pull requests, so main is guarded by a ruleset that
-requires a pull request. Agents merge with `gh pr merge` only when you ask
-them to. Merging deploys nothing: a deploy is a separate `/deploy`, workflow
-run or `factory-ctl deploy`, and an agent can run the last one itself.
+requires a pull request. Agents merge into main only when you ask them to and
+infernowork97 approved the pull request in a GitHub review; a chat message is
+not approval. GitHub lets nobody approve their own pull request, so until Part 6
+you merge the agents' pull requests in the browser. Merging deploys nothing: a
+deploy is a separate `/deploy`, workflow run or `factory-ctl deploy`, and an agent can run the last one itself.
 
 1. **Enable Actions and Dependabot** on `infernowork97/nixos`: **Actions** tab
    > enable workflows; **Settings** > **Code security** > Dependabot version
@@ -375,8 +377,9 @@ a sentence to docs/SOFTWARE-FACTORY.md and open a PR". You should get:
 - a notification with the link when the pull request opens, and another
   when CI is green.
 
-Merge it in the browser, or ask the agent to merge it. It never merges on its
-own.
+Merge it in the browser. Once the bot is live (Part 6) you can also approve it on
+GitHub and ask the agent to merge it. It never merges on its own, or on a chat
+message alone.
 
 ---
 
