@@ -1,8 +1,7 @@
-{ pkgs, root, ... }:
+# `typos` is the typos program (adapters/typos.nix), a module argument: a
+# program never imports an adapter.
+{ pkgs, typos, ... }:
 
-let
-  typos = import "${root}/programs/typos" { inherit pkgs; };
-in
 {
   plugins.lsp.servers.typos_lsp = {
     enable = true;
@@ -16,13 +15,14 @@ in
     extraOptions.flags.debounce_text_changes = 500;
 
     extraOptions.init_options = {
-      # Layered on top of whatever `.typos.toml` the workspace provides — the
-      # editor equivalent of the CLI's `--config`. See programs/typos.
+      # Layered on top of whatever `.typos.toml` the workspace provides - the
+      # editor equivalent of the CLI's `--config`. See kategory's
+      # programs/typos.
       config = typos.globalConfigPath;
 
       # Neovim renders diagnostics as an underline plus a sign and nothing else
       # (`virtual_text` defaults to false), so anything below Warning is easy to
-      # miss entirely — a Hint is a faint underline with no message anywhere.
+      # miss entirely - a Hint is a faint underline with no message anywhere.
       diagnosticSeverity = "Warning";
     };
   };

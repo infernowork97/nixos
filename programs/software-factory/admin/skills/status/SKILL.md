@@ -10,7 +10,10 @@ Run `factory-ctl status` and present it for a phone:
 - One compact table: repository, state, sessions. Mention local work only where
   there is some.
 - `on*` means running but not set to start at boot; `failed` or `activating`
-  need attention - say so and offer the restart-repo skill.
+  need attention - say so and offer the restart-repo skill. It cannot restart
+  chief: for chief's row, name
+  `ssh factory@software-factory systemctl --user restart claude-rc-chief`, which
+  the person runs on the operator machine.
 - Then one line for the last root operation, and the token warning verbatim if
   there is one.
 

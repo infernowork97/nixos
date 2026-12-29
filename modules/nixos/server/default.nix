@@ -8,11 +8,13 @@
 #   admin         - wheel, sudo behind a password. Reachable only with the
 #                   keys in myConfig.admin.authorizedKeys, for deploys.
 #
+# The machine underneath is a platform under ./platforms, which
+# lib.mkNixosServer adds by name.
+#
 # See docs/adr/0007-software-factory.md for the threat model.
 { lib, ... }:
 {
   imports = [
-    ./omen.nix
     ./users.nix
     ./ssh.nix
     ./tailscale.nix
@@ -24,6 +26,18 @@
     ./claude-policy.nix
     ./ops.nix
   ];
+
+  # No timezone surprises in logs and commit dates.
+  config.time.timeZone = "UTC";
+
+  options.myConfig.factory.label = lib.mkOption {
+    type = lib.types.strMatching "[a-z0-9-]+";
+    example = "factory-omen";
+    description = ''
+      Short name of this factory, appended to its Remote Control server names
+      (`nixos · factory-omen`), so the phone tells the factories apart.
+    '';
+  };
 
   options.myConfig.factory.repos = lib.mkOption {
     type = lib.types.attrsOf lib.types.str;

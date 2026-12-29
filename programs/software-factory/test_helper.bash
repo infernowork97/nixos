@@ -1,7 +1,7 @@
 # shellcheck shell=bash disable=SC2034,SC2154,SC2312 # check.nix sets $work, the suites read what this sets, and a masked failure fails the assertion around it
 # What every suite shares: the world a test runs in, and its assertions. check.nix
 # runs the suites with every program and double on PATH and $work, $repoArgs,
-# $adminArgs and $adminSettings set. The programs have $work baked in, so suites
+# $homeArgs and $adminSettings set. The programs have $work baked in, so suites
 # cannot run in parallel; setup rebuilds it, so no test sees another's state.
 #
 # bats runs a test under `set -e`, which ignores a failed `! cmd`, so an assertion
@@ -78,8 +78,22 @@ stop_background() {
   }
 }
 # A live session: a process with --sdk-url in its command line, working in $1.
-start_session() { in_background run_session "$1"; }
+# Returns once factory-ctl can see it, with $! still its pid: until the fork
+# execs, it has bats's command line and working directory.
+start_session() {
+  in_background run_session "$1"
+  visible_session "$!" "$1" || fail "the session in $1 never started"
+}
 run_session() { cd "$1" && exec bash -c 'sleep 300; true' session --sdk-url; }
+visible_session() {
+  local _
+  for _ in $(seq 100); do
+    grep -qa -- --sdk-url "/proc/$1/cmdline" 2>/dev/null &&
+      [ "/proc/$1/cwd" -ef "$2" ] && return 0
+    sleep 0.1
+  done
+  return 1
+}
 # A signalled process dies shortly after the signal returns.
 ended() {
   local _

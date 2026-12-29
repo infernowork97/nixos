@@ -7,7 +7,7 @@
 #                    that identity to the agent account only.
 # --accept-dns=false: the agent account is barred from 100.64.0.0/10 by
 #                    egress.nix, which includes MagicDNS at 100.100.100.100.
-#                    The box resolves through public resolvers instead (omen.nix).
+#                    The box resolves through public resolvers instead (platforms/omen.nix).
 #
 # UDP 41641 stays closed: Tailscale still connects through NAT traversal and
 # DERP, with nothing listening on the public interface.
@@ -22,6 +22,9 @@
       "--advertise-tags=tag:factory"
       "--accept-dns=false"
     ];
+    # extraUpFlags apply at the first join only: set it again on every start, or
+    # a node that drifted keeps MagicDNS and the agent account cannot resolve.
+    extraSetFlags = [ "--accept-dns=false" ];
   };
 
   # Every root path in the October 2026 Tailscale SSH flaws (Unix-socket -L,

@@ -13,8 +13,8 @@ identity only - hostname and user - never configuration.
 _Avoid_: machine, system, box, node
 
 **Flavor**:
-A named wrapper binary around a single agent (`claude`, `claude-ts`,
-`claude-web-ui`) that owns its own settings, skills, instructions and MCP
+A named wrapper binary around a single agent (`claude-factory`,
+`claude-kategory`) that owns its own settings, skills, instructions and MCP
 servers for the duration of a launch.
 _Avoid_: profile, variant, mode
 
@@ -22,7 +22,7 @@ _Avoid_: profile, variant, mode
 
 **Secret**:
 A named credential stored encrypted in the repo and decrypted on the host by
-sops-nix. Its name is bare (`figma-token`), never qualified by host.
+sops-nix. Its name is bare (`gh-token`), never qualified by host.
 _Avoid_: token, credential, key
 
 **Scope**:
@@ -50,13 +50,7 @@ _Avoid_: password
 
 ### Agents
 
-**Skill**:
-A `SKILL.md` directory installed into an agent's skill directory, sourced either
-from a pinned third-party set or from `programs/agents/skills/custom/`.
-
-**Catalog**:
-The declared set of things a flavor may draw from - MCP servers in
-`programs/claude-code`, skills in `programs/agents/skills`. Naming something
-absent from a catalog aborts evaluation; a catalog entry filtered out by
-availability is silently absent instead.
-_Avoid_: registry (reserved for `myConfig.secrets`), list
+The agent harness and its words (skill, catalog, hook, dispatcher, brief,
+slice and the rest) live in
+[Ivy-Apps/kategory](https://github.com/Ivy-Apps/kategory) and its own
+`CONTEXT.md`.

@@ -19,40 +19,42 @@ NixOS configuration for `software-factory`, a headless HP Omen laptop at home th
 
 ---
 
+## Agent harness
+
+The agent harness lives in [Ivy-Apps/kategory](https://github.com/Ivy-Apps/kategory),
+upstream's repository. This repo consumes it as the pinned `kategory` flake input:
+skills, hooks, the `state` kernel, the `chief` program and the Claude Code version
+come from there. The box compiles it, since its binary cache is not trusted.
+
+What this repo owns is the `factory` profile, the agents' policy, and the chief and
+admin agents, all in `programs/software-factory/`. Only `/sync-fork`
+(`.claude/skills/sync-fork/`) moves the pin, together with upstream's commits.
+
+---
+
 ## Key Programs
 
-**NixVim** — `programs/nvim/`  
+**NixVim** - `programs/nvim/`  
 Full Neovim config via NixVim. LSP client config lives in `programs/nvim/languages/`; language binaries are installed via `modules/home/languages/`. Supports Haskell, TypeScript, Elixir, Nix, D2, YAML, and MDC.
-
-**Claude Code** — `programs/claude-code/`  
-Three flavors (`claude`, `claude-ts`, `claude-web-ui`) with shared base settings, MCP server wiring, and a custom statusline binary. Each flavor wraps the `claude` CLI and writes `~/.claude/settings.json` and `~/.claude/CLAUDE.md` at launch.
-
-**Agents** — `programs/agents/`  
-Agent-agnostic configuration shared by every coding agent. `core.md`, `trivial.md` and `AGENTS.md` compose the instructions: `core.md` applies to every agent, subagent roles included; each agent program installs it the way its tool expects (Claude Code reads only `~/.claude/CLAUDE.md`, so that is where it lands). Agent-specific code stays in that agent's own program.
-
-**Skills** — `programs/agents/skills/`  
-Agent skills pinned in the flake. Third-party sets are declared as `flake = false` inputs and installed from an explicit allowlist; custom skills are plain `SKILL.md` files under `programs/agents/skills/custom/`. Each Claude flavor relinks `~/.claude/skills` at launch from its own set. `nix flake check` validates every skill's frontmatter.
 
 ---
 
 ## Directory Structure
 
 ```
-flake.nix           — outputs: devShells, nixosConfigurations, checks
+flake.nix           - outputs: devShells, nixosConfigurations, checks
 hosts/
-  software-factory/ — the box's identity, disk layout and size
-lib/                — system builder helpers
+  software-factory/ - the box's identity, disk layout and size
+lib/                - system builder helpers
 modules/
-  home/             — Home Manager modules (factory/ is the agent account)
-  nixos/server/     — the server's system configuration
+  home/             - Home Manager modules (factory/ is the agent account)
+  nixos/server/     - the server's system configuration
 programs/
-  nvim/             — NixVim Neovim config (core/, languages/)
-  agents/           — agent-agnostic config (instructions, skill catalog, subagent roles)
-  claude-code/      — Claude Code flavors + statusline
-  software-factory/ — factory-ctl, Remote Control launchers, ops scripts
-shells/             — dev shells (factory-install for the operator machine)
-docs/               — setup and operations guides
-just/               — Justfile recipes
+  nvim/             - NixVim Neovim config (core/, languages/)
+  software-factory/ - factory-ctl, Remote Control launchers, ops scripts, the agents' policy and profile
+shells/             - dev shells (factory-install for the operator machine)
+docs/               - setup and operations guides
+just/               - Justfile recipes
 ```
 
 ---

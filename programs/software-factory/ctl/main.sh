@@ -10,10 +10,13 @@ main() {
     terminate) cmd_terminate "$@" ;;
     status) cmd_status ;;
     stats) cmd_stats ;;
+    mem) cmd_mem ;;
+    kill) cmd_kill "$@" ;;
     free-disk) cmd_free_disk "$@" ;;
     root-shells) cmd_root_shells ;;
     deploy) cmd_deploy ;;
-    rollback | reboot | gc) cmd_root_op "$cmd" ;;
+    wait-deploy) cmd_wait_deploy "$@" ;;
+    rollback | reboot | poweroff | gc) cmd_root_op "$cmd" ;;
     crash-log) cmd_crash_log ;;
     boot) cmd_boot "$@" ;;
     help | --help | -h) usage ;;
@@ -34,14 +37,19 @@ factory-ctl - run the software factory
   resolve <name>                SSH URLs of the bot's repositories named <name>
   terminate [--force] [name]    end live sessions; servers keep running
   status                        servers, sessions, local work, last deploy
-  stats                         RAM, disk, CPU, agent memory
+  stats                         RAM, disk, CPU, temps, fan, battery; health
+  mem                           the biggest cgroups and processes by memory
+  kill [--force] <pid>          end a process of this user, TERM then KILL
+  kill ghcid <worktree>|--all   stop the GHCi daemons of a worktree, or all
   free-disk plan|apply          list or delete what can be reclaimed
   root-shells                   keep main's dev shells and flake inputs from GC
   deploy                        deploy main's tip once CI is green
-  rollback | reboot | gc        root operations, run by fixed units
+  wait-deploy <sha>             wait until this box runs that commit
+  rollback | reboot | poweroff | gc
+                                root operations, run by fixed units
   crash-log                     saved kernel crash dumps, and the newest one's tail
 
-Exit codes: 2 = refused, rerun with --force; 3 = not cloned, needs a URL.
+Exit codes: 2 = refused; 3 = not cloned, needs a URL.
 EOF
 }
 

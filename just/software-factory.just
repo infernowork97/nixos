@@ -199,7 +199,8 @@ factory-gh-key:
     ssh factory@software-factory \
         'test -e ~/.ssh/id_ed25519 || ssh-keygen -q -t ed25519 -N "" -C software-factory -f ~/.ssh/id_ed25519; cat ~/.ssh/id_ed25519.pub'
     @echo ""
-    @echo "Add this key to infernowork97 TWICE: as an Authentication key and as a"
+    @echo "Add this key to infernal-software-factory (infernowork97 before Part 6 of the"
+    @echo "guide) TWICE: as an Authentication key and as a"
     @echo "Signing key (GitHub > Settings > SSH and GPG keys)."
 
 # REPLACES the tailnet policy with tailscale/policy.hujson, after the API has

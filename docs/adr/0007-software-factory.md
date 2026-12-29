@@ -23,6 +23,8 @@ coverage of the platforms involved; Haskell itself is cached on both.
   sessions, free disk and request root operations, all through `factory-ctl`.
   It changes runtime state only; anything persistent goes through a pull
   request to this repository and a deploy. See "The admin agent" below.
+- **Chief manages the other agents.** A second always-on server
+  (`claude-rc-chief`) serves `~/chief`. See the last amendment.
 - **SSH is for the one-time setup and recovery**: the `/login`, the bot's key,
   the break-glass deploy.
 - **Built by `lib.mkNixosServer`**, which imports `modules/nixos/server` and none
@@ -66,11 +68,21 @@ On the box:
     endpoint. The units also unset those variables.
   - Sessions start in auto mode, where a classifier reviews actions, and bypass
     mode cannot be entered.
-  - Deny rules cover pushing to `main`, plain force pushes and reading the
-    credentials.
-  - An `autoMode.allow` exception lets the classifier pass
-    `git push --force-with-lease` to a feature branch, which rebasing a pull
-    request needs. The classifier still judges where the push goes.
+  - Deny rules cover pushing to `main` and reading the credentials.
+  - An `autoMode.allow` exception lets the classifier pass any force push,
+    `--force-with-lease`, `--force`, `-f` or a `+<refspec>`, to a feature
+    branch, which rebasing a pull request needs. The classifier still judges
+    where the push goes. This replaces the choice of #294, which allowed only
+    `--force-with-lease` and denied plain force pushes: GitHub's branch
+    protection is the control, not the agent.
+  - An allow rule and an `autoMode.allow` exception both pass
+    `harness-dry-run`, which the classifier would deny as self-replication.
+    It runs the harness on Haiku in a throwaway HOME under `$TMPDIR`. Neither
+    covers a plain `claude` launch.
+  - An allow rule and an `autoMode.allow` exception both pass `apk-serve`. It
+    serves one APK through a transient `systemd-run --user` unit on port 3099,
+    inside the tailnet-only range, for 4 h after the last call. Neither covers
+    other servers, other ports or persistent units.
   - Deny rules match command text and are not a boundary, so they are a
     backstop to the classifier and to the account's own lack of privilege.
 - Nix builds are always sandboxed, and `factory` is an allowed but never a
@@ -79,6 +91,30 @@ On the box:
   `secrets/hosts/software-factory.yaml` and nothing else in `secrets/`.
 - Memory is capped per account and oomd kills the heaviest build first, so
   runaway compilation cannot starve the services that keep the box reachable.
+
+## No session waits overnight
+
+Nobody answers a prompt on an unattended run, so sessions stay in auto mode
+and never wait on one:
+
+- `permissions.denyInsteadOfPrompting` refuses what would ask. The session
+  moves on, and a refusal reaches the agent as a tool error.
+- `trust.sh` records the one-time dialogs a session would wait on, auto mode's
+  first read outside the working directory among them.
+- The `autoMode.allow` entries cover what the classifier blocked in past runs
+  though it was the task's own work: a session starts in one worktree and works
+  in others, in `~/.10x` and in `/tmp`. `autoMode.environment` describes that
+  layout. Both keep `"$defaults"`.
+- Three things stay blocked: an agent answering its own question to the user,
+  a launch with the real login outside `harness-dry-run` and `claude-relay`,
+  and skipping git hooks. Chief alone is excepted from the first two, within
+  the limits of its `Chief` entry.
+- The managed settings set neither `soft_deny` nor `hard_deny`. Kategory's user
+  settings replace the built-in soft denies with one, Secret Values.
+  `hard_deny` keeps its defaults.
+- The deploy token is readable by root alone. `NoNewPrivileges` on the Remote
+  Control units is defence in depth, not a boundary: `systemd-run --user`
+  starts processes outside them.
 
 ## Billing
 
@@ -96,9 +132,9 @@ These are deliberate, and recorded so they are not mistaken for oversights.
   that gets past the classifier can use the Claude login and the agent account's GitHub
   access, merge a pull request and run `factory-ctl deploy`. That is why the
   account is a throwaway, and why nothing of value beyond it lives on the
-  server. `/10x-engineer` merges only a pull request the user approved in chat,
-  at the commit they approved or a clean rebase of it. That is the skill's rule,
-  not GitHub's: nobody can approve their own pull request here, so GitHub
+  server. Agents merge into `main` only a pull request infernowork97 approved
+  in a GitHub review. Until the bot account is live that is a rule for the
+  agents, not GitHub's: nobody can approve their own pull request, so GitHub
   requires no approval.
   On suspicion: revoke the account's keys and token, sign the server out of the
   Claude account, rebuild.
@@ -116,8 +152,8 @@ These are deliberate, and recorded so they are not mistaken for oversights.
 - **Any `factory` process can trigger the root operations.** polkit tells
   callers apart by uid only, and the admin agent and the repository agents
   share one, so a prompt-injected repository agent could also deploy, roll
-  back, reboot or collect garbage. That costs availability, not secrets: none
-  of these units reveals the Claude login, the SSH key or a token, and a deploy
+  back, reboot, power off or collect garbage. That costs availability, not
+  secrets: none of these units reveals the Claude login, the SSH key or a token, and a deploy
   only ever builds the current tip of `main`, never an older commit of it.
   Reboots are refused within 10 minutes of boot so a loop cannot keep the box
   down. Each run is recorded for `factory-ctl status` and in the journal.
@@ -133,12 +169,12 @@ These are deliberate, and recorded so they are not mistaken for oversights.
   host so a rebuilt server clones them itself; that only bootstraps them, and
   after the first clone the enabled set in
   `~/.local/state/factory/enabled` decides what boot starts.
-- The flavor wrapper rewrites shared files under `~/.claude` at launch. The
-  launcher runs it once under a lock and starts each server from the unwrapped
-  binary, so concurrent starts cannot race.
+- The flavor wrapper rewrites shared files under `~/.claude` at launch. Every
+  deploy's Home Manager activation and every server start run it once under one
+  lock, so they cannot race, and each server starts from the unwrapped binary.
+  A failed write fails the activation, after the user units are loaded.
 - Workspace trust is written into `~/.claude.json` by the launcher, because a
   server without a terminal cannot ask for it.
-- `factory-cache-check` reuses the darwin cache guard against this host.
 
 ## The admin agent
 
@@ -154,8 +190,9 @@ others, serving `~/admin` instead of a repository.
   `~/.claude/skills` for every agent of the account, so skills placed there
   would reach the repository agents too.
 - **One tested CLI.** Every skill calls `factory-ctl`, which is idempotent,
-  refuses with exit code 2 whatever would end live sessions or touch worktrees
-  with local work, and is exercised by `checks.shell-tests`. The skills
+  refuses with exit code 2 whatever would end live sessions, or stop a
+  repository with local work, and is exercised by `checks.shell-tests`. A
+  restart keeps local work, so only live sessions refuse it. The skills
   add judgement - which repository, whether to force - and phone-sized output.
 - **Always on.** `claude-rc-admin` is outside the enabled set, restarts
   always, and keeps its memory with `MemoryMin`. A deploy does not restart it
@@ -182,8 +219,8 @@ and taking no input (`modules/nixos/server/ops.nix`):
   only after a health gate (Tailscale running, sshd active, GitHub reachable).
   Otherwise it switches back. Pulling rather than pushing keeps every
   credential to the server out of GitHub.
-- `factory-rollback`, `factory-reboot` and `factory-gc` may be started by
-  `factory` through one polkit rule. GC keeps the current and previous
+- `factory-rollback`, `factory-reboot`, `factory-poweroff` and `factory-gc`
+  may be started by `factory` through one polkit rule. GC keeps the current and previous
   generation of every profile, which is all a rollback reaches. It trims a
   user's profiles as that user, since the paths there are that user's to choose.
   `factory-ctl root-shells` runs daily and roots, in `~/.gcroots/<repo>`, the
@@ -236,3 +273,40 @@ network, and the repository changed owner. What changed, and what it costs:
   the admin password.
 - **Size.** `medium` was retuned for 4 cores / 8 threads / 12 GB.
 
+## Amendment: kategory, chief's limits and a bot account (2026-12)
+
+- **The harness is a dependency.** Skills, hooks, the `state` kernel and the
+  `chief` program come from Ivy-Apps/kategory, a pinned flake input this fork
+  does not own. What it ships runs with the agents' credentials, so:
+  - only `/sync-fork` moves the pin, with its commits reviewed like upstream's;
+    Dependabot and `/deploy` never do;
+  - its binary cache is not trusted: the box compiles it. That costs build time
+    and memory at a deploy that moves the pin;
+  - our side is the consumer surface: the profile, the managed policy, chief's
+    job and guide, the admin agent. A change to a skill itself is not possible here.
+- **Chief manages the other agents, and not the machine.** `chiefJob` states
+  what it may do. Upstream lets chief order deploys and has an autonomous mode.
+  Here it never starts a deploy, rollback, reboot, poweroff or restart, by any
+  route, and has no autonomous mode. It prepares a deploy and the owner starts it.
+  - Four layers: the managed `Chief` entry, deny rules in
+    `~/chief/.claude/settings.json`, no `adminFolder`, without which `chief admin`
+    refuses, and the admin agent refusing another agent's order. `check.nix`
+    asserts the first two.
+  - None is a boundary. Chief runs as `factory`, so the accepted risk above
+    holds: any `factory` process can start the root units.
+- **A bot account, replacing "No bot account" above once it is live.** The
+  agents move to an account with write access only; the steps are in Part 6 of
+  the runbook. infernowork97 approves on GitHub and is the one login in the
+  root-owned `/etc/kategory/approver`. The rulesets then require one approval
+  from the code owner, infernowork97 in each `.github/CODEOWNERS`, and dismiss
+  it on a new push. So GitHub, not a skill's rule, keeps a merge from happening
+  without the owner, and the bot's own approval counts for nothing.
+  The claude.ai GitHub connector and the Claude GitHub App, the box's other way
+  to act as infernowork97, are removed, and the managed policy keeps connectors off.
+  Until the switch, agents are infernowork97, the rulesets require 0 approvals,
+  and `chief merge` refuses because the approver is the agents' own login.
+  No agent merges into `main` until then: a chat message is not approval, so the
+  owner merges in the browser.
+- **Poweroff.** `factory-poweroff` joins the root units. A laptop that is off
+  stays off until someone switches it on by hand, which is the worst an agent
+  can do with it.
