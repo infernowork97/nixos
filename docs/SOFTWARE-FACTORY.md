@@ -586,8 +586,13 @@ removing the key from one account and adding it to the other.
    ```
    Then have an agent open a small pull request: its author is the bot and its
    commits show as Verified.
-8. **Revoke the old token [browser, infernowork97].** Delete the classic token
-   `software-factory`. Keep `software-factory-deploy`.
+8. **Revoke the old tokens [browser, infernowork97]** then **[operator]**.
+   - Delete the classic token `software-factory`.
+   - Renew `factory-deploy-token`, only after the deploy in step 5: on the old
+     system the agents could read it, now only root can. Create a new token (step
+     4.4), run `just factory-deploy-token`, commit, and `just factory-deploy`.
+     Then delete the old `software-factory-deploy` token on GitHub, and merge the
+     commit through a pull request.
 9. **Require your approval [browser, infernowork97].** Not before step 7: until
    then nobody could approve the agents' pull requests. For each repository from
    step 2:
@@ -629,7 +634,7 @@ Nothing is lost before step 8: the old token and the box's private key still wor
 | 5, the deploy | the box went back to the old system, agents work as before | fix the cause and deploy again; do not go on to step 6 |
 | 5, `gh` is refused after it | the new token is wrong or an invitation is not accepted; git still works | accept it, or replace `gh-token` and deploy from **[browser]** Actions. `/deploy rollback` brings the old token back |
 | 6 or 7, `ssh -T` is refused or names infernowork97 | the key is on no account, or still on the old one | finish step 6, or add the key back to infernowork97 as both kinds |
-| after 8 | the old token is gone | repair the bot's token. Going back needs a new infernowork97 token |
+| after 8 | the agents' old token is gone | repair the bot's token. Going back needs a new infernowork97 token |
 | 9, nothing can be merged | the pull request is infernowork97's own | set approvals to 0 and the code owner review off, merge it, set both back |
 | 9, the bot's approval is enough | the repository's `main` has no `.github/CODEOWNERS` | add the file |
 
