@@ -20,8 +20,8 @@ let
     profiles.factory = [ factory.profile ];
     theme = themeConfig;
     secrets = secretsConfig;
-    # Where `chief admin` starts its session: the admin agent's project.
-    adminFolder = "${config.home.homeDirectory}/admin";
+    # No `adminFolder`: without one `chief admin` refuses. Only the owner opens
+    # an admin session, and with it a deploy or a restart (ADR 0007).
   };
   factory = import "${root}/adapters/software-factory.nix" { inherit inputs pkgs; };
   inherit (import "${root}/adapters/kategory.nix" { inherit inputs pkgs; }) playwright;

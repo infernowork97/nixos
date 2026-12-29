@@ -11,4 +11,17 @@ paths:
 
 **`nixpkgs` tracks `nixos-26.05`**, the branch Hydra advances only once its Linux binaries are in `cache.nixos.org`. The only host is x86_64-linux.
 
-Dependabot splits nix inputs into `nixpkgs-core`, `ai` (agent tooling and skill sources) and `ungrouped` (a catch-all matching everything else), so a nixpkgs rev that breaks the build does not also hold back llm-agents and the skills, and an input nobody classified still gets updates instead of silently freezing. `ungrouped` restates the other two memberships in `exclude-patterns` because dependabot has no group-reference syntax; keep them in step.
+Dependabot splits nix inputs into `nixpkgs-core` and `ungrouped` (a catch-all matching everything else), so a nixpkgs rev that breaks the build does not also hold back the rest, and an input nobody classified still gets updates instead of silently freezing. `ungrouped` restates the other membership in `exclude-patterns` because dependabot has no group-reference syntax; keep them in step.
+
+**Only `/sync-fork` moves `kategory`.** Dependabot ignores it, `/deploy` never bumps it, and a bare `nix flake update` is wrong here: name the inputs. Kategory's skills, hooks and permissions run with the agents' credentials, so its commits are reviewed like upstream's.
+
+**Kategory's own lock picks the Claude Code version**, so moving the pin can move Claude Code. Kategory probes each version before it takes it. See `docs/adr/0011-kategory-owns-agent-versions.md`.
+
+**Kategory's binary cache is not trusted**, so the box compiles it. Never add its substituter or key, nor pass `--accept-flake-config`.
+
+To hold back a bad Claude Code:
+
+1. In `flake.nix`, add one line to `kategory`'s `inputs`: `llm-agents.url = "github:numtide/llm-agents.nix/<last good rev>";`. The rev is `.nodes["llm-agents"].locked.rev` of an older `flake.lock`.
+2. Run `nix flake lock`. A bare `--override-input` does not hold.
+
+To lift the hold, delete the line, then run `nix flake update kategory/llm-agents`. On the box, `factory-ctl rollback` is the fast way out.

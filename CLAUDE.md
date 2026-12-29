@@ -7,15 +7,14 @@ Mono-repo for the `software-factory` NixOS server (an HP Omen laptop at home) an
 ```
 flake.nix       - outputs: devShells, nixosConfigurations, checks
 lib/            - system builder helpers (mkNixosServer, forAllSystems)
-adapters/       - bind flake inputs to host-agnostic programs (agents.nix, claude-code.nix)
+adapters/       - bind flake inputs to host-agnostic programs (kategory.nix, software-factory.nix)
 hosts/          - per-host identity (hostname, user)
 modules/*.nix   - modules every system imports (e.g. nix.nix, home-manager.nix, theme.nix, secrets.nix)
 modules/nixos/  - NixOS system configuration (server/ - software-factory)
 modules/home/   - Home Manager modules (factory/ is the agent account's profile)
 programs/       - reusable, host-agnostic program configs
-programs/agents/- agent-agnostic config shared by every coding agent (instructions, skill catalog, subagent role records)
-programs/tech-checks/ - `<tech>-<kind>` checks, treefmt
-programs/shell-check/ - `writeShellApplication` and its rules
+programs/software-factory/ - factory-ctl, the Remote Control launchers, the ops scripts, the agents' policy and profile
+programs/tech-checks/ - the `lua-<kind>` checks; the shell and Python ones are kategory's
 shells/         - dev shells (default for repo recipes, factory-install for the operator machine)
 secrets/        - sops-encrypted: common.yaml (global) + hosts/<hostname>.yaml
 deslop/         - the architecture rules `deslop check .` enforces, and their baseline
@@ -85,7 +84,7 @@ program needs a flake input.
 ## Checks
 
 **Run the narrowest rung that covers the edit; `just check` runs once, at the end.**
-`nix flake check` evaluates every host: never iterate with it.
+`nix flake check` evaluates the host: never iterate with it.
 
 1. A `.claude/skills` edit: `nix build --no-link .#checks.x86_64-linux.skills`
    and `.#checks.x86_64-linux.typos`.
@@ -103,7 +102,7 @@ program needs a flake input.
 6. A script or recipe: `nix develop -c just tech <name>` (`shell`, `python`).
 7. `nix develop -c just quick-check` before handing back mid-work: lint,
    architecture, format and every `checks` derivation for this system. On
-   Linux that evaluates each factory (`<factory>-activation`).
+   Linux that evaluates the factory (`software-factory-activation`).
 8. `nix develop -c just check` once on the final state. Never after a
    docs-only edit or behind a chained build, lint or test.
 
@@ -126,16 +125,17 @@ declare them.
 ## Agent harness
 
 **The agent harness lives in [Ivy-Apps/kategory](https://github.com/Ivy-Apps/kategory),
-consumed here as `inputs.kategory`. Change it there, then bump the input here.**
+upstream's repository, consumed here as the pinned `inputs.kategory`. It cannot be
+edited from here, and only `/sync-fork` moves the pin.**
 
-Its rules, ADRs, vision and install docs live there too.
+Its rules, ADRs, vision and install docs live there too. Kategory's lock picks the
+Claude Code version. The box compiles kategory: its binary cache is not trusted.
 `adapters/kategory.nix` binds every kategory path nixos uses besides its `lib`,
 `packages` and `homeModules`.
 
-Personal machines install kategory's `claude-kategory` and `state` as they are
-(`modules/home/agents.nix`). Kategory's lock picks the Claude Code version.
-
-nixos owns one profile, `factory` (`programs/software-factory/profile/`). Change it here.
+This repository owns the consumer side: the `factory` profile
+(`programs/software-factory/profile/`), the managed policy, chief's job and guide,
+and the admin agent.
 Two places pass it to kategory's `lib.claude-code` as `profiles`:
 `modules/home/factory/claude-factory.nix` and the shell checks in `flake.nix`.
 
@@ -151,6 +151,7 @@ This repository is public: no IP addresses, tailnet names or private repository
 names, ever.
 Upstream ILIYANGERMANOV/nixos comes in through `/sync-fork` as merge
 commits: never squash that PR.
+Chief never starts a deploy or a restart and has no autonomous mode.
 
 ## Neovim
 

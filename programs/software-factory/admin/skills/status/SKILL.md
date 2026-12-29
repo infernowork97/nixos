@@ -11,8 +11,9 @@ Run `factory-ctl status` and present it for a phone:
   there is some.
 - `on*` means running but not set to start at boot; `failed` or `activating`
   need attention - say so and offer the restart-repo skill. It cannot restart
-  chief: for chief's row, name `just factory-restart-chief <host>`, which the
-  person runs on their Mac, with this box's `hostname` as `<host>`.
+  chief: for chief's row, name
+  `ssh factory@software-factory systemctl --user restart claude-rc-chief`, which
+  the person runs on the operator machine.
 - Then one line for the last root operation, and the token warning verbatim if
   there is one.
 

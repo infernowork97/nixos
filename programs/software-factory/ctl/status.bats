@@ -36,7 +36,7 @@ load ../test_helper
 
 # ─── stats ───────────────────────────────────────────────────────────────────
 
-# A KVM guest such as the Hetzner factory: /proc and the agents' cgroup, and a
+# A KVM guest: /proc and the agents' cgroup, and a
 # /sys with no hwmon device, no thermal_throttle and no battery.
 vm_kernel() {
   export FACTORY_KERNEL_ROOT="$work/kernel"

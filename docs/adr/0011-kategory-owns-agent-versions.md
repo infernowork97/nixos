@@ -30,7 +30,7 @@ key.
 
 The older ADRs stay as history. These parts of them no longer hold:
 
-- [ADR 0004](0004-darwin-tracks-the-darwin-channel.md): the `ai` Dependabot
+- ADR 0004 (upstream's, about darwin; not kept in this fork): the `ai` Dependabot
   group and `llm-agents` as an input here. The groups are now `nixpkgs-core`,
   `kategory` and `ungrouped`.
 - [ADR 0005](0005-host-scoped-secrets.md): the Figma example, its MCP catalog
@@ -64,3 +64,11 @@ The older ADRs stay as history. These parts of them no longer hold:
   retires neither. The token must be revoked, and the wallet never used again.
 - **Managed settings and Remote Control are not probed on a new Claude Code**,
   here or in kategory. That was true before as well.
+
+## Amendment: in this fork (2026-12)
+
+There are no personal machines here, only the software factory, so the
+`claude-kategory` rows and consequences above do not apply. There is no `kategory`
+Dependabot group: only `/sync-fork` moves the pin, after reviewing kategory's
+commits between the two revisions. See
+[ADR 0007](0007-software-factory.md).

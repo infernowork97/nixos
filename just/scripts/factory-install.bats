@@ -3,7 +3,7 @@
 # The checks that stand between a wrong box or a wrong key and a wiped disk.
 # The install itself is nixos-anywhere's, so its stub only records the call.
 
-load ../../programs/shell-check/test_helper
+bats_load_library test_helper.bash
 
 setup() {
   export WORK="$BATS_TEST_TMPDIR"

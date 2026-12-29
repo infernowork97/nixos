@@ -58,11 +58,32 @@
       factories = {
         software-factory = "omen";
       };
+
+      # The repository without .agents, whose vendored skills stay as their
+      # authors ship them: kategory's checks lint every script under a root.
+      # fileset takes only a path, so the filtered copy's string becomes one.
+      ownFiles =
+        let
+          inherit (inputs.nixpkgs.lib) path removePrefix;
+          copy = builtins.path {
+            name = "own-files";
+            path = ./.;
+            filter = file: _: baseNameOf file != ".agents";
+          };
+        in
+        path.append (path.splitRoot ./.).root (removePrefix "/" (builtins.unsafeDiscardStringContext copy));
     in
     {
       # `nix fmt` - treefmt, the one door to every formatter.
       formatter = lib.forAllSystems (
-        pkgs: (import ./adapters/kategory.nix { inherit inputs pkgs; }).formatter
+        pkgs:
+        let
+          inherit (import ./adapters/kategory.nix { inherit inputs pkgs; }) formatter;
+        in
+        # The skills vendored in .agents stay as their authors ship them.
+        pkgs.writeShellScriptBin "treefmt" ''
+          exec ${pkgs.lib.getExe formatter} --excludes '.agents/**' "$@"
+        ''
       );
 
       # `nix flake check` (run by `just check` in CI) validates this repository's
@@ -244,9 +265,8 @@
             shell = k.shellChecks {
               inherit pkgs claude;
               inherit (agents) state;
-              # A path literal, not `self`: fileset refuses a store path string.
-              root = ./.;
-              ownSuites = [ ./programs/software-factory ];
+              root = ownFiles;
+              ownSuites = [ (pkgs.lib.path.append ownFiles "programs/software-factory") ];
             };
           in
           shell
@@ -265,7 +285,7 @@
             opencode = inputs.kategory.lib.opencode { inherit pkgs; };
             # Only its fake gh, which needs no Claude Code.
             fakeGh = (inputs.kategory.lib.harness-dry-run { inherit pkgs; }).gh;
-            root = ./.;
+            root = ownFiles;
           }
           // import ./programs/tech-checks/lua.nix {
             inherit pkgs typos;

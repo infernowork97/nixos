@@ -24,7 +24,7 @@ coverage of the platforms involved; Haskell itself is cached on both.
   It changes runtime state only; anything persistent goes through a pull
   request to this repository and a deploy. See "The admin agent" below.
 - **Chief manages the other agents.** A second always-on server
-  (`claude-rc-chief`) serves `~/chief`. See "Chief" below.
+  (`claude-rc-chief`) serves `~/chief`. See the last amendment.
 - **SSH is for the one-time setup and recovery**: the `/login`, the bot's key,
   the break-glass deploy.
 - **Built by `lib.mkNixosServer`**, which imports `modules/nixos/server` and none
@@ -175,7 +175,6 @@ These are deliberate, and recorded so they are not mistaken for oversights.
   A failed write fails the activation, after the user units are loaded.
 - Workspace trust is written into `~/.claude.json` by the launcher, because a
   server without a terminal cannot ask for it.
-- `cache-check-x86_64-linux` runs the cache guard against this host.
 
 ## The admin agent
 
@@ -274,3 +273,34 @@ network, and the repository changed owner. What changed, and what it costs:
   the admin password.
 - **Size.** `medium` was retuned for 4 cores / 8 threads / 12 GB.
 
+## Amendment: kategory, chief's limits and a bot account (2026-12)
+
+- **The harness is a dependency.** Skills, hooks, the `state` kernel and the
+  `chief` program come from Ivy-Apps/kategory, a pinned flake input this fork
+  does not own. What it ships runs with the agents' credentials, so:
+  - only `/sync-fork` moves the pin, with its commits reviewed like upstream's;
+    Dependabot and `/deploy` never do;
+  - its binary cache is not trusted: the box compiles it. That costs build time
+    and memory at a deploy that moves the pin;
+  - our side is the consumer surface: the profile, the managed policy, chief's
+    job and guide, the admin agent. A change to a skill itself is not possible here.
+- **Chief manages the other agents, and not the machine.** `chiefJob` states
+  what it may do. Upstream lets chief order deploys and has an autonomous mode.
+  Here it never starts a deploy, rollback, reboot, poweroff or restart, by any
+  route, and has no autonomous mode. It prepares a deploy and the owner starts it.
+  - Four layers: the managed `Chief` entry, deny rules in
+    `~/chief/.claude/settings.json`, no `adminFolder`, without which `chief admin`
+    refuses, and the admin agent refusing another agent's order. `check.nix`
+    asserts the first two.
+  - None is a boundary. Chief runs as `factory`, so the accepted risk above
+    holds: any `factory` process can start the root units.
+- **A bot account, replacing "No bot account" above once it is live.** The
+  agents move to an account with write access only; the steps are in Part 6 of
+  the runbook. infernowork97 approves on GitHub and is the one login in the
+  root-owned `/etc/kategory/approver`. The rulesets then require one approval,
+  so GitHub, not a skill's rule, keeps a merge from happening without the owner.
+  Until the switch, agents are infernowork97, the rulesets require 0 approvals,
+  and `chief merge` refuses because the approver is the agents' own login.
+- **Poweroff.** `factory-poweroff` joins the root units. A laptop that is off
+  stays off until someone switches it on by hand, which is the worst an agent
+  can do with it.

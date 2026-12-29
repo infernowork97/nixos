@@ -136,7 +136,7 @@ world-readable store path.
 ### 5. Rebuild
 
 ```bash
-sudo nixos-rebuild switch --flake .#software-factory   # or: just darwin-rebuild
+sudo nixos-rebuild switch --flake .#software-factory
 ```
 
 ---
@@ -144,8 +144,8 @@ sudo nixos-rebuild switch --flake .#software-factory   # or: just darwin-rebuild
 ## Adding a secret-gated feature
 
 A feature that needs a secret must disable itself where the secret is absent,
-rather than assume every host has it. `programs/claude-code` is the worked
-example.
+rather than assume every host has it. The examples show the shape: no program
+here has such a catalog today.
 
 Catalog entries map an environment variable to the **secret name** that fills
 it, never to a path:

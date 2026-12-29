@@ -3,11 +3,9 @@ paths:
   - "programs/software-factory/**"
   - "adapters/software-factory.nix"
   - "programs/kotlin/**"
-  - "programs/lean/**"
   - "modules/nixos/server/**"
   - "modules/home/factory/**"
   - "hosts/software-factory/**"
-  - "hosts/software-factory-lenovo/**"
   - "just/software-factory.just"
   - "docs/SOFTWARE-FACTORY.md"
   - "docs/adr/0007-*"
@@ -17,13 +15,12 @@ paths:
 
 **A software factory is a headless server whose agents are driven from a phone
 via Claude Code Remote Control. Its configuration must never change another
-host.** The factories are `factories` in `flake.nix`, hostname to platform:
-`software-factory` (Hetzner CX33) and `software-factory-lenovo` (ThinkPad T15p
-Gen 2, lid closed 24/7). See `docs/adr/0007-software-factory.md` (design, trust boundaries,
+host.** The only factory is `software-factory`, an HP Omen laptop: `factories`
+in `flake.nix` maps its hostname to its platform. See `docs/adr/0007-software-factory.md` (design, trust boundaries,
 accepted risks) and `docs/SOFTWARE-FACTORY.md` (runbook).
 
-- `lib.mkNixosServer` imports `modules/nixos/server/` and no desktop module;
-  nothing else imports that directory. The agent account's Home Manager profile
+- `lib.mkNixosServer` imports `modules/nixos/server/` and the host's platform from
+  its `platforms/`; nothing else imports that directory. The agent account's Home Manager profile
   is `modules/home/factory/`, its own import list.
 - `programs/software-factory/` holds the logic: managed settings (billing and
   permission policy), the Remote Control launchers, `factory-ctl` (`ctl/`), the
@@ -58,10 +55,15 @@ accepted risks) and `docs/SOFTWARE-FACTORY.md` (runbook).
   `Bash(factory-ctl wait-deploy *)` alone. The `/chief` skill and the `chief`
   program are kategory's. The rest of `~/chief/CLAUDE.md` is
   `programs/software-factory/chief/guide.md`: its map of the repositories, the
-  dictated words, and how to deploy and restart. Whoever adds a public
+  dictated words, and how it prepares a deploy. Whoever adds a public
   repository updates that map. Leave out what chief already loads, such as its
-  skill. The guide's `/deploy` and restart orders and the admin agent's
-  `CLAUDE.md` and `/deploy` skill must agree: change them together.
+  skill.
+- **Chief never deploys.** Only the owner starts a deploy, rollback, reboot,
+  poweroff or server restart, and there is no autonomous mode. Upstream allows
+  chief both, so a sync brings them back: `check.nix` holds the limit. It is
+  stated in `chiefJob`, chief's deny rules, `chief/guide.md`, and the admin
+  agent's `CLAUDE.md` and `/deploy` skill: change them together. And
+  `claude-factory.nix` sets no `adminFolder`, so `chief admin` itself refuses.
 - **Deploys are pulled, never pushed.** `factory-deploy` (`modules/nixos/server/ops.nix`)
   polls this repository's GitHub deployments, verifies the commit is the tip
   of `main`, and switches behind a health gate. Root units it adds must set
@@ -73,32 +75,29 @@ accepted risks) and `docs/SOFTWARE-FACTORY.md` (runbook).
   the factory only, wired by `modules/home/factory/android.nix`, the Remote
   Control units' environment and `nix-ld.nix`. The SDK licence is accepted
   there, not in nixpkgs' config. A missing SDK component is added to that SDK.
-- **Lean is on the Lenovo only**, behind `myConfig.factory.lean.enable`
-  (`modules/nixos/server/lean.nix`, `programs/lean`). The same gate adds taps
-  to its Neovim (`programs/nvim/touch.nix`). `lean-play` must never
-  reference `toolchain`: CI builds it, and would fetch 11 GB of Mathlib.
 - The `claude-factory` flavor is kategory's `factory` flavor, deliberately
   outside `packages` so no other host installs it. Its profile is
   `programs/software-factory/profile/`, bound in
   `modules/home/factory/claude-factory.nix`. The shell checks in `flake.nix`
   bind it too, to lint the same wrapper.
-- Each factory has its own sops age key and `.sops.yaml` rule; `secrets/common.yaml`
-  is not encrypted to it. A rule whose key is not generated yet holds the marker
-  line `# <host>-age-key: not generated yet`, and the host has no secrets file
-  until `just factory-secrets <host>` creates it: never a placeholder.
+- The factory has its own sops age key and `.sops.yaml` rule; `secrets/common.yaml`
+  is not encrypted to it.
 - **This repository is public.** Never commit IP addresses, tailnet names,
   private repository names or anything that maps the server's attack surface
   beyond what the Nix config itself states. Private repositories are added on
   the box with `factory-ctl start` (the admin agent's `/start-repo`).
-- **The box is an HP Omen 15-ax005 laptop at home** (`modules/nixos/server/omen.nix`):
+- **The box is an HP Omen 15-ax005 laptop at home** 
+  (`modules/nixos/server/platforms/omen.nix`):
   systemd-boot, lid and sleep disabled, Wi-Fi through NetworkManager from the
   `wifi-env` secret, public nameservers because the egress rules bar the agent
   account from the LAN. It is installed with nixos-anywhere from the operator
   machine over a wired link, inside `nix develop .#factory-install`.
-- **Agents push as infernowork97, not a bot**: `main` is guarded by a ruleset
-  (pull request required, 0 approvals). Agents run `gh pr merge` only when
+- **Agents still push as infernowork97.** They move to a bot account with write
+  access only: "Part 6" of the runbook has the steps. Until then `main`'s ruleset
+  requires a pull request with 0 approvals, and `chief merge` refuses, since the
+  login in `/etc/kategory/approver` is the agents' own. Agents run `gh pr merge` only when
   the user asks. Merging deploys nothing; `/deploy`, the workflow or
   `factory-ctl deploy` does, and an agent can run the last one itself.
 - **Upstream is tracked by merge commits.** ILIYANGERMANOV/nixos comes in through
-  `/sync-fork`, and that PR is never squashed.
+  `/sync-fork` (`.claude/skills/sync-fork/`), and that PR is never squashed.
 - Recipes are in `just/software-factory.just`.

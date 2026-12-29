@@ -4,13 +4,13 @@
 
 **Neovim owns LSP client config. Project dev shells own LSP binaries.**
 
-- `programs/nvim/languages/*.nix` — LSP client config only (`package = null` on all servers except `nil_ls`). No `extraPackages` for language tooling.
-- `modules/home/languages/*.nix` — global LSP binaries and dev tools installed via Home Manager (e.g. `hls`, `fourmolu`, `vtsls`).
-- `nil_ls` is the only LSP with its binary baked into Neovim — Nix files have no project dev shell.
+- `programs/nvim/languages/*.nix` - LSP client config only (`package = null` on all servers except `nil_ls`). No `extraPackages` for language tooling.
+- `modules/home/languages/*.nix` - global LSP binaries and dev tools installed via Home Manager (e.g. `hls`, `fourmolu`, `vtsls`).
+- `nil_ls` is the only LSP with its binary baked into Neovim - Nix files have no project dev shell.
 
 **Project dev shells** put project-pinned LSP binaries (e.g. GHC-matched HLS) on PATH, which Neovim's lspconfig picks up automatically. The box has no direnv; agents enter a project's shell with `nix develop`.
 
-Project flakes have **no dependency on this nixos repo** — they are standalone.
+Project flakes have **no dependency on this nixos repo** - they are standalone.
 
 **Context-aware keymaps** (`programs/nvim/core/context-aware-keymaps.nix`) provide a single `<leader>tt` that dispatches to the right test runner at runtime. The registry (`_G.ContextRunners`) is initialized in `extraConfigLuaPre` (runs before all plugin/language Lua) to avoid ordering issues. Each language file registers its runner via `_G.RegisterContextRunner` in `extraConfigLua`.
 

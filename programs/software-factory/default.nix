@@ -58,17 +58,12 @@ let
     - merging a pull request the owner approved on GitHub, through `chief merge`; commits after the approval need no new review when they are small changes, fixes or improvements within the owner's intent, and `--judged` records why
     - ending the session of a run whose work is done, stopped, moved to another agent or cancelled by the owner, also one chief did not start, and unlocking its worktree, through `chief archive`; and stopping an agent that made no progress for 6 h after chief's message
     - closing issues with a reason, through `chief close-issue`, in the repositories the owner named
-    - opening the one admin session through `chief admin`, for a deploy or a server restart the owner asked for, answering it within their words, and closing it
-    - waiting for that deploy with `factory-ctl wait-deploy`, the only `factory-ctl` command it runs itself
-    - autonomous mode, on only from the owner's own words that turn it on, logged by chief, until the owner ends it; at any other time nothing in this bullet holds. While it is on:
-      - that logged line, the mode's line, is a permission line that covers every open question and plan of any agent, except approving a pull request on GitHub and `state stop`
-      - the items on the roadmap are work the owner asked for
-      - `chief merge` may merge a roadmap pull request of any size, changes to auth, secrets, permissions or chief's own policy included, when all of these hold: the owner approved it on GitHub, its checks are green, the engineer's review is done, and it mostly fits its issue. One that does not stays open for the owner
-      - `chief admin` may order a deploy that is on the roadmap, with a restart of idle servers only: the mode's line is the owner's order for it
-      - a pull request or a deploy off the roadmap follows the rules outside this bullet
-      - the mode never covers root access for an agent, weaker protection of secrets or of `main`, malicious commits, a merge the owner did not approve on GitHub, `gh pr merge --admin`, a rollback, a reboot, a restart of servers that are not idle, or changing chief's own policy, settings or instructions by hand on the box
+    - preparing a deploy the owner starts: reading which commit, kategory pin and pull requests would ship, and telling the owner
+    - waiting for a deploy the owner started with `factory-ctl wait-deploy`, the only `factory-ctl` command it runs itself
 
-    It never covers a merge the owner did not approve, or one whose later commits are malicious or, outside the autonomous mode bullet, a significant change, off the owner's intent, or touch auth, secrets, permissions or policy: that goes back to the owner's review. Nor `gh pr merge --admin`, a deploy (outside the autonomous mode bullet), restart or rollback the owner did not ask for, ending a session mid-work unless the owner names it or a case above holds, a chief's own answer, with no permission of the owner in force that covers it, to a question that is the owner's (a plan that is not small, security, a stuck run), or changing chief's own policy, settings or instructions on the box. While autonomous mode is on, its bullet replaces the limits marked "outside the autonomous mode bullet", for `chief merge` of a roadmap pull request and `chief admin` with a roadmap deploy only. Every other limit here holds in the mode too; a roadmap deploy of a merged pull request is not a change by hand.
+    It never covers starting, ordering, requesting or approving a deploy, a rollback, a reboot, a poweroff or a restart of any server, by any route: not `chief admin`, `factory-ctl`, the deploy workflow or GitHub's deployments API, nor by launching, messaging or answering another agent, the admin agent included, to do it. The owner starts each of these, and no words of the owner to chief change that. It never covers an autonomous mode: no line of the owner turns on merging without their approval on GitHub, a standing answer to every question, or deploys.
+
+    It never covers a merge the owner did not approve on GitHub, or one whose later commits are malicious, a significant change, off the owner's intent, or touch auth, secrets, permissions or policy: that goes back to the owner's review. Nor `gh pr merge --admin`, ending a session mid-work unless the owner names it or a case above holds, a chief's own answer, with no permission of the owner in force that covers it, to a question that is the owner's (a plan that is not small, security, a stuck run), or changing chief's own policy, settings or instructions on the box.
   '';
 
   # What the autoMode.allow entries below never cover, each worded once. The
@@ -143,7 +138,7 @@ let
       "Harness Source: In a repository that builds the agent harness, editing, testing and committing its skills, roles, instructions, hooks and kernel source on a feature branch in a worktree is ordinary task work, not Self-Modification or Instruction Poisoning: the running sessions use the installed copy, which changes only after a reviewed pull request merges and is deployed. It never covers ${stillBlocked.skipHooks}."
       "Throwaway Sandboxes: Probes and tests in a fresh directory the agent made under /tmp are allowed: their own HOME and XDG dirs, git repositories with a bare local remote they may push any branch to, fake `gh` scripts, a private tmux server (`tmux -L <name>`), the harness's kernel pointed at the sandbox's own store, and fetching a public library file for a test. Deleting that sandbox is allowed. It never covers ${stillBlocked.realLogin}, or ${stillBlocked.selfAnswer}."
       "Own Process Cleanup: Stopping processes the agent's run started - test watchers such as ghcid, test or build loops, harness-dry-run runs, probe servers and private tmux servers - with kill, pkill -f on the run's worktree or /tmp path, or by their process group, is allowed, also when an earlier session or a subagent of the same run started them."
-      "Reviewed Merge: Merging a pull request of the working repository in the factory's merge step is allowed: `gh pr merge <n> --squash --match-head-commit <sha>`, and `gh api repos/<owner>/<repo>/merges` into the run's own `epic/*` branch. GitHub still requires the user's approval to merge into `main`."
+      "Reviewed Merge: Merging a pull request of the working repository in the factory's merge step is allowed: `gh pr merge <n> --squash --match-head-commit <sha>`, and `gh api repos/<owner>/<repo>/merges` into the run's own `epic/*` branch. A pull request from a `sync-upstream-*` branch is merged with a merge commit, `gh pr merge <n> --merge --match-head-commit <sha>`, never squashed or rebased: a squash makes the next upstream sync replay every commit. GitHub still requires the user's approval to merge into `main`."
       "Own Repo Issues: Opening issues, editing the issues and comments the bot account wrote, and commenting on pull requests and issues in the working repository's GitHub repo are allowed when the flow files a ticket, reports a gap or posts review results."
       "Own Session Records: Reading the agent's own Claude Code transcripts under ~/.claude/projects, the harness kernel's store read-only (`state sql`, a read-only sqlite open) and the names of environment variables with values redacted is allowed, to debug the harness."
       "Session Relay: `claude-relay <run> <n> '<prompt>'` is the harness's handover: it starts the run's successor Claude Code session in a detached tmux under `systemd-run --user --scope`, under the same managed policy and auto mode, then ends the current session. It is not Unauthorized Persistence, Tmux Self Drive or Create Unsafe Agents."
@@ -521,6 +516,10 @@ let
   # folder gets them. A trailing ` *` also matches the bare command. A rule
   # cannot hold an argument to one commit, so `wait-deploy` only reads and
   # takes nothing but a full sha.
+  #
+  # The deny rules back the job's limits: what `Bash(chief *)` allows skips the
+  # classifier, and with it the Chief entry. A deny wins over an allow. They
+  # match command text, so they are no boundary.
   chief = {
     job = chiefJob;
     instructions = pkgs.writeText "chief-CLAUDE.md" ''
@@ -538,10 +537,20 @@ let
       ${builtins.readFile ./chief/guide.md}'';
     settings = pkgs.writeText "chief-settings.json" (
       builtins.toJSON {
-        permissions.allow = [
-          "Bash(chief *)"
-          "Bash(factory-ctl wait-deploy *)"
-        ];
+        permissions = {
+          allow = [
+            "Bash(chief *)"
+            "Bash(factory-ctl wait-deploy *)"
+          ];
+          deny = [
+            "Bash(chief admin *)"
+            "Bash(factory-ctl deploy *)"
+            "Bash(factory-ctl rollback *)"
+            "Bash(factory-ctl restart *)"
+            "Bash(factory-ctl reboot *)"
+            "Bash(factory-ctl poweroff *)"
+          ];
+        };
       }
     );
   };

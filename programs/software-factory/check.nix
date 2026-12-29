@@ -29,6 +29,24 @@ let
     "the harness put to the user (`state answer`)"
     "by any route but `harness-dry-run` or `claude-relay`"
   ];
+  # Chief's job grants first, then says what it never covers.
+  chiefJobParts = lib.splitString "It never covers" factory.chief.job;
+  chiefGrants = lib.head chiefJobParts;
+  chiefLimits = lib.concatStrings (lib.tail chiefJobParts);
+  # Only the owner starts these.
+  ownerOnly = [
+    "`chief admin`"
+    "autonomous mode"
+    "restart"
+    "rollback"
+  ];
+  # How a guide would tell chief to give such an order.
+  chiefOrders = [
+    "chief admin --"
+    "\"/deploy"
+    "autonomous mode is on"
+    "--force is ordered"
+  ];
   policyAssertions = [
     {
       ok = policy.forceLoginMethod == "claudeai";
@@ -90,12 +108,42 @@ let
     {
       ok =
         builtins.fromJSON factory.chief.settings.text == {
-          permissions.allow = [
-            "Bash(chief *)"
-            "Bash(factory-ctl wait-deploy *)"
-          ];
+          permissions = {
+            allow = [
+              "Bash(chief *)"
+              "Bash(factory-ctl wait-deploy *)"
+            ];
+            deny = [
+              "Bash(chief admin *)"
+              "Bash(factory-ctl deploy *)"
+              "Bash(factory-ctl rollback *)"
+              "Bash(factory-ctl restart *)"
+              "Bash(factory-ctl reboot *)"
+              "Bash(factory-ctl poweroff *)"
+            ];
+          };
         };
-      msg = "~/chief/.claude/settings.json must allow chief and factory-ctl wait-deploy, and nothing else";
+      msg = "~/chief/.claude/settings.json must allow chief and factory-ctl wait-deploy alone, and deny chief admin and every factory-ctl command that deploys, restarts or powers off";
+    }
+    {
+      ok = lib.all (power: !lib.hasInfix power chiefGrants) ownerOnly;
+      msg = "chief's job must grant no deploy order, restart, rollback or autonomous mode";
+    }
+    {
+      ok = lib.all (power: lib.hasInfix power chiefLimits) ownerOnly;
+      msg = "chief's job must say it never covers `chief admin`, a restart, a rollback or an autonomous mode";
+    }
+    {
+      ok = !lib.any (order: lib.hasInfix order (builtins.readFile ./chief/guide.md)) chiefOrders;
+      msg = "chief's guide must hold no order of a deploy or a restart";
+    }
+    {
+      ok = lib.any (
+        e:
+        lib.hasPrefix "Reviewed Merge: " e
+        && lib.hasInfix "`sync-upstream-*` branch is merged with a merge commit" e
+      ) policy.autoMode.allow;
+      msg = "the Reviewed Merge entry must keep an upstream sync a merge commit";
     }
     {
       # An entry that words a carve-out without the exception blocks chief's job.
@@ -145,7 +193,7 @@ let
     opsStateDir = "${work}/ops";
     deployRepo = "owner/nixos";
     deployWorkflow = "deploy-factory.yml";
-    deployHost = "software-factory-lenovo";
+    deployHost = "factory-under-test";
     profile = "${work}/profiles/system";
     currentSystem = "${work}/current-system";
     waitAttempts = 4;

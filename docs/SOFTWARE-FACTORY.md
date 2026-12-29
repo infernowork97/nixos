@@ -2,7 +2,7 @@
 
 A **software factory** is a headless NixOS box that runs Claude Code agents for
 you. You steer them from the Claude app on the phone (Remote Control). They
-work in git worktrees, push branches as a bot account and open pull requests.
+work in git worktrees, push branches and open pull requests.
 
 How to stand up, use and recover the `software-factory` box, step by step.
 The design and its accepted risks are in `docs/adr/0007-software-factory.md`.
@@ -11,7 +11,8 @@ The box is an **HP Omen 15-ax005** (i7-6700HQ, 4 cores / 8 threads, 12 GB,
 1 TB SSD) at home on Wi-Fi, lid closed and plugged in. It is installed from
 the **operator machine**, an Ubuntu laptop, with nixos-anywhere over an
 Ubuntu Server that is wiped by the install. Agents work as the GitHub account
-**infernowork97** and are driven from an Android phone through Claude Code
+**infernowork97** until the [bot switch](#part-6---move-the-agents-to-a-bot-account),
+and are driven from an Android phone through Claude Code
 Remote Control.
 
 Every step is labelled with **where** it runs:
@@ -89,8 +90,9 @@ Copy the key (`tskey-auth-...`) somewhere temporary for step 8.
 
 ### 4. GitHub **[browser]**, signed in as infernowork97
 
-Agents push as infernowork97 itself (there is no separate bot account). That
-account can merge its own pull requests, so main is guarded by a ruleset that
+Agents push as infernowork97 itself until [Part
+6](#part-6---move-the-agents-to-a-bot-account) moves them to a bot. That account
+can merge its own pull requests, so main is guarded by a ruleset that
 requires a pull request. Agents merge with `gh pr merge` only when you ask
 them to. Merging deploys nothing: a deploy is a separate `/deploy`, workflow
 run or `factory-ctl deploy`, and an agent can run the last one itself.
@@ -161,11 +163,10 @@ the private half back.
 ### 8. The box's secrets **[operator]**
 
 ```sh
-just factory-secrets <host>
+just factory-secrets
 ```
 
-It creates `secrets/hosts/<host>.yaml` if it is missing, then asks, in order,
-for:
+It asks, in order, for:
 
 1. **Your sudo password**, to read the operator key from step 6.
 2. **A new admin password**, typed twice. Save it in Bitwarden as
@@ -189,8 +190,6 @@ git push
 ```
 
 Delete the temporary copies of the tokens.
-
-</details>
 
 ---
 
@@ -309,7 +308,7 @@ Accept each host key with `yes` the first time.
 ### 15. Give the box its GitHub key **[operator]** then **[browser]**
 
 ```sh
-just factory-gh-key <host>
+just factory-gh-key
 ```
 
 This creates the key on the box and prints its public half
@@ -323,7 +322,8 @@ This creates the key on the box and prints its public half
 ### 16. Log in to Claude on the box **[factory]**
 
 ```sh
-just factory-claude-login <host>
+ssh factory@software-factory
+claude-factory
 ```
 
 1. Choose **Claude account with subscription**, not an API key: the box
@@ -360,7 +360,7 @@ step 15.
    These are the **Push when actions required** and **Push when Claude
    decides** toggles in `/config` of any interactive `claude` signed in to the
    same account. If agent-sent pushes never arrive, check the second one.
-4. You should see an `admin` server and a `nixos` server.
+4. You should see an `admin` server, a `chief` server and one per repository.
 5. For SSH from the phone (Part 5): install **Termux** from F-Droid, then
    `pkg install openssh` and `ssh factory@software-factory`. Tailscale SSH
    authenticates the phone's tailnet identity, so no key is needed.
@@ -378,17 +378,9 @@ a sentence to docs/SOFTWARE-FACTORY.md and open a PR". You should get:
 Merge it in the browser, or ask the agent to merge it. It never merges on its
 own.
 
-</details>
-
 ---
 
-## Part 6 - Daily use
-
-Starting work, chief, running the box, adding repositories, status, logs and
-Lean.
-
-<details>
-<summary><b>Daily use</b></summary>
+## Part 3 - Daily use
 
 - **Start work [phone]:** Claude app > Code > the repository's server > new
   session, e.g. `/grill-me`. Each session works in its own git worktree. Up
@@ -406,10 +398,19 @@ Lean.
   | `/free-disk` | plan, confirm, then prune pushed worktrees, caches and garbage |
   | `/deploy [rollback]` | Part 4 |
   | `/reboot`, `/gc` | root operations through fixed units |
+  | `/poweroff` | turn the laptop off; someone has to go and switch it on by hand |
   | `/crash-log` | the saved kernel crash dumps, and the newest one's panic |
 
   The skills drive `factory-ctl`, which works the same in a shell
   **[factory]** (`factory-ctl help`).
+- **Chief [phone]:** the `chief` server runs one session that starts and manages
+  your other agents. Open it like `admin`, start a session and send `/chief`. It
+  answers agents within the permissions you give it in your own words, and
+  merges a pull request only after you approved it on GitHub, which works once
+  the bot is live (Part 6). It never deploys, restarts a server or runs on its
+  own authority. No `chief` server on the phone after a deploy **[factory]**:
+  `systemctl --user restart claude-rc-chief`, then `journalctl --user -u
+  claude-rc-chief -e`.
 - **Add a repository [phone]:** `/start-repo <name>` in the admin server. Add
   the `main` ruleset from step 4.2 to it first. **Private repositories are
   only ever added this way, never in Nix**: this repository is public.
@@ -435,16 +436,22 @@ absorb the overlap. The store collects garbage when free disk drops below
 
 ## Part 4 - Changing the box (deploy)
 
-<details>
-<summary><b>Deploy, roll back, break glass</b></summary>
-
 ### Deploy main
 
-- **[phone]** `/deploy` in a factory's admin server deploys that factory, or
-- **[phone]** tell chief to deploy its factory, or
+Change the configuration with a pull request, merge it, then deploy `main`:
+
+- **[phone]** `/deploy` in the admin server. It also restarts the repositories'
+  servers afterwards, unless you say otherwise. Or
 - **[browser]** Actions > **Deploy software factories** > Run workflow, on
-  `main`. Pick **host**: `all` (the default) deploys every factory; a host name
-  deploys that one only.
+  `main`. It restarts no server.
+
+Only you start a deploy. Chief can tell you what one would ship, and never
+starts it.
+
+**A deploy that moves kategory** can change how the harness stores its runs.
+Finish or close every open `/10x-engineer` run in `~/.10x` first: old runs are not
+migrated.
+The box compiles kategory itself, so such a deploy takes much longer.
 
 What happens:
 
@@ -459,7 +466,7 @@ What happens:
 4. The result is posted to the deployment (the repository's Environments page)
    and shown by `/status`.
 
-- **Live sessions keep running.** `/restart-repo` applies a new agent setup to
+- **The deploy itself keeps live sessions running.** `/restart-repo` applies a new agent setup to
   a repository; a reboot applies it everywhere.
 - **Roll back:** `/deploy rollback` returns to the previous generation. Only two
   are kept, and the boot menu offers the same two.
@@ -514,13 +521,75 @@ just factory-deploy        # then the admin password for sudo
     both tokens;
   - [browser] claude.ai > Settings > Account: remove the box from Trusted
     devices and sign out of all sessions;
-  - [browser] login.tailscale.com > Machines: remove `<host>`.
+  - [browser] login.tailscale.com > Machines: remove `software-factory`.
 
-  For a new age key, first replace the host's key line in `.sops.yaml` with
-  its marker line (see [Adding a new factory](#adding-a-new-factory)), then
-  `just factory-generate-age-key <host>`.
+---
 
-</details>
+## Part 6 - Move the agents to a bot account
+
+Once, about 30 minutes. After it, agents have write access only, and nothing
+reaches `main` without infernowork97's approval on GitHub. `<bot>` is the new login.
+
+Agents keep working until step 6. There, git pushes fail for the minute between
+removing the key from one account and adding it to the other.
+
+1. **Create the bot [browser].** A new GitHub account with its own email address
+   and 2FA. Save it in Bitwarden.
+2. **Invite it [browser, infernowork97].** In `nixos` and `Designer`, and in each
+   private repository on the box: **Settings** > **Collaborators** > add `<bot>`.
+   Then accept every invitation as `<bot>`. On a personal repository a
+   collaborator gets write access and never admin, so it cannot change rulesets.
+3. **Create its token [browser, bot].** As in step 4.3: classic, scopes `repo`,
+   `workflow`, `read:org`. The deploy token stays infernowork97's.
+4. **Change the config [operator]**, on a branch, in one pull request:
+   - `just edit-secrets software-factory`: replace the value of `gh-token` only.
+   - `hosts/software-factory/configuration.nix`: `fullName = "<bot>"` and
+     `email = "<id>+<bot>@users.noreply.github.com"`, with the id from
+     `gh api users/<bot> --jq .id`. Leave `kategory/approver` at infernowork97.
+5. **Merge and deploy.**
+   - Finish open `~/.10x` runs, and merge or close the agents' open pull requests:
+     GitHub never lets an author approve their own, and those are infernowork97's.
+     That includes a `/sync-fork` pull request opened before the switch.
+   - Merge the pull request, then `/deploy`. It restarts the repositories' servers.
+   - **[factory]** `systemctl --user restart claude-rc-admin claude-rc-chief`, so
+     no server keeps the old token. This ends their sessions.
+   - Go straight on: until step 6, `gh` is `<bot>` while git still pushes as
+     infernowork97, and new commits show as Unverified.
+6. **Move the SSH key [browser].** GitHub allows a key on one account only. Open
+   two windows, one per account, and have the key ready (`just factory-gh-key`
+   prints it).
+   - infernowork97: **Settings** > **SSH and GPG keys**: delete `software-factory`
+     under both Authentication keys and Signing keys. No other key.
+   - `<bot>`, right away: **New SSH key** twice, as Authentication Key and as
+     Signing Key.
+7. **Verify [factory].** Both must name `<bot>`:
+   ```sh
+   ssh -T git@github.com
+   GH_TOKEN=$(cat /run/secrets/gh-token) gh api user --jq .login
+   ```
+   Then have an agent open a small pull request: its author is `<bot>` and its
+   commits show as Verified.
+8. **Revoke the old token [browser, infernowork97].** Delete the classic token
+   `software-factory`. Keep `software-factory-deploy`.
+9. **Require your approval [browser, infernowork97].** In the `main` ruleset of
+   each repository from step 2, set required approvals to **1**. Do this last:
+   before, nobody could approve the agents' pull requests.
+
+From then on you cannot approve a pull request you opened yourself. For a change
+from the operator machine, such as a renewed secret, push the branch and ask an
+agent to open the pull request.
+
+### If it fails midway
+
+Nothing is lost before step 8: the old token and the box's private key still work.
+
+| Fails at | State | Do |
+|---|---|---|
+| 5, the deploy | the box went back to the old system, agents work as before | fix the cause and deploy again; do not go on to step 6 |
+| 5, `gh` is refused after it | the new token is wrong or an invitation is not accepted; git still works | accept it, or replace `gh-token` and deploy from **[browser]** Actions. `/deploy rollback` brings the old token back |
+| 6 or 7, `ssh -T` is refused or names infernowork97 | the key is on no account, or still on the old one | finish step 6, or add the key back to infernowork97 as both kinds |
+| after 8 | the old token is gone | repair the bot's token. Going back needs a new infernowork97 token |
+| 9, nothing can be merged | the pull request is infernowork97's own | set approvals to 0, merge it, set it back to 1 |
 
 ---
 

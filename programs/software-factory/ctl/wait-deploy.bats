@@ -33,7 +33,7 @@ recorded() {
 }
 # on_github <state> [host]: the commit's deployment and its newest status.
 on_github() {
-  jq -n --arg sha "$sha" --arg host "${2:-software-factory-lenovo}" \
+  jq -n --arg sha "$sha" --arg host "${2:-factory-under-test}" \
     '[{id: 7, $sha, environment: $host}]' >"$GH/deployments.json"
   jq -n --arg state "$1" '[{$state}]' >"$GH/statuses.json"
 }
@@ -57,7 +57,7 @@ ends() {
 
   ends 0 "deploy: success $url"
 
-  called "nix eval --read-only --no-accept-flake-config --raw github:owner/nixos/$sha#nixosConfigurations.software-factory-lenovo.config.system.build.toplevel.outPath"
+  called "nix eval --read-only --no-accept-flake-config --raw github:owner/nixos/$sha#nixosConfigurations.factory-under-test.config.system.build.toplevel.outPath"
 }
 
 @test "wait-deploy: a matching box is a success with no record of this deploy" {

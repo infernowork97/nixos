@@ -21,52 +21,40 @@ NixOS configuration for `software-factory`, a headless HP Omen laptop at home th
 
 ## Agent harness
 
-The agent harness lives in [Ivy-Apps/kategory](https://github.com/Ivy-Apps/kategory).
-This repo consumes it as the `kategory` flake input: change it there, then bump
-the input here. A rebuild installs its `claude-kategory` and `state` on every
-personal machine. Kategory also picks the Claude Code version, so
-`nix flake update kategory` is the only bump. How to use it:
-[docs/KATEGORY.md](https://github.com/Ivy-Apps/kategory/blob/main/docs/KATEGORY.md).
+The agent harness lives in [Ivy-Apps/kategory](https://github.com/Ivy-Apps/kategory),
+upstream's repository. This repo consumes it as the pinned `kategory` flake input:
+skills, hooks, the `state` kernel, the `chief` program and the Claude Code version
+come from there. The box compiles it, since its binary cache is not trusted.
 
-To run kategory's latest `main` without a rebuild, also install it in your nix
-profile. Keep the quotes: zsh can read `#` as a glob character.
-
-```shell
-nix profile add "github:Ivy-Apps/kategory#claude-kategory"
-nix profile upgrade --refresh claude-kategory   # update it later
-```
-
-**The nix profile copy wins.** It comes first on `PATH`, so a kategory bump here
-does not change the `claude-kategory` you run. `type -a claude-kategory` lists
-both. To go back to the rebuild's copy, run `nix profile remove claude-kategory`.
+What this repo owns is the `factory` profile, the agents' policy, and the chief and
+admin agents, all in `programs/software-factory/`. Only `/sync-fork`
+(`.claude/skills/sync-fork/`) moves the pin, together with upstream's commits.
 
 ---
 
 ## Key Programs
 
 **NixVim** - `programs/nvim/`  
-Full Neovim config via NixVim. LSP client config lives in `programs/nvim/languages/`; language binaries are installed via `modules/home/languages/`. Supports Haskell, TypeScript, Elixir, Lean, Nix, D2, YAML, and MDC.
+Full Neovim config via NixVim. LSP client config lives in `programs/nvim/languages/`; language binaries are installed via `modules/home/languages/`. Supports Haskell, TypeScript, Elixir, Nix, D2, YAML, and MDC.
 
 ---
 
 ## Directory Structure
 
 ```
-flake.nix           — outputs: devShells, nixosConfigurations, checks
+flake.nix           - outputs: devShells, nixosConfigurations, checks
 hosts/
-  software-factory/ — the box's identity, disk layout and size
-lib/                — system builder helpers
+  software-factory/ - the box's identity, disk layout and size
+lib/                - system builder helpers
 modules/
-  home/             — Home Manager modules (factory/ is the agent account)
-  nixos/server/     — the server's system configuration
+  home/             - Home Manager modules (factory/ is the agent account)
+  nixos/server/     - the server's system configuration
 programs/
-  nvim/             — NixVim Neovim config (core/, languages/)
-  agents/           — agent-agnostic config (instructions, skill catalog, subagent roles)
-  claude-code/      — Claude Code flavors + statusline
-  software-factory/ — factory-ctl, Remote Control launchers, ops scripts
-shells/             — dev shells (factory-install for the operator machine)
-docs/               — setup and operations guides
-just/               — Justfile recipes
+  nvim/             - NixVim Neovim config (core/, languages/)
+  software-factory/ - factory-ctl, Remote Control launchers, ops scripts, the agents' policy and profile
+shells/             - dev shells (factory-install for the operator machine)
+docs/               - setup and operations guides
+just/               - Justfile recipes
 ```
 
 ---
