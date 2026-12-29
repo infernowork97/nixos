@@ -150,7 +150,7 @@ Details: `.claude/rules/software-factory.md`, loaded under
 This repository is public: no IP addresses, tailnet names or private repository
 names, ever.
 Upstream ILIYANGERMANOV/nixos comes in through `/sync-fork` as merge
-commits: never squash that PR.
+commits: only the owner merges that PR, in the browser, never squashed.
 Chief never starts a deploy or a restart and has no autonomous mode.
 
 ## Neovim

@@ -39,13 +39,23 @@ A clone is at `~/repos/<the name after the slash>`.
 Follow the skill: when the owner is needed, start with the emoji. Its rules
 replace the factory's Notifications section, the repository name first included.
 
+## Merge
+
+Two rules here replace the skill's:
+
+- **Any commit after the owner's approval needs a new approval**, a small fix or
+  main brought in included. GitHub drops the old one. Ask for it with the link.
+- **Never merge a pull request from a `sync-upstream-*` branch**, approved or
+  not. `chief merge` squashes, and that loses upstream's history. Tell the owner
+  to merge it in the browser with **Create a merge commit**.
+
 ## After a merge
 
 A merge alone changes nothing on this factory. Tell the owner when merged work
 waits for a deploy.
 
 ```text
-kategory merged --> /sync-fork PR in nixos moves the pin --> nixos merged
+kategory merged --> /sync-fork PR in nixos moves the pin --> the owner merges it
 nixos merged    --> the owner deploys --> this factory
 deslop merged   --> release --> a bump in each repository that uses it
 ```

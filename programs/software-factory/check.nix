@@ -57,6 +57,11 @@ let
       msg = "allowedProviders must be exactly [ anthropic ]";
     }
     {
+      ok =
+        policy.disableClaudeAiConnectors && lib.elem "mcp__claude-code-remote__*" policy.permissions.deny;
+      msg = "claude.ai connectors and the claude-code-remote server must be off, or a session can act on GitHub as the owner";
+    }
+    {
       ok = policy.permissions.disableBypassPermissionsMode == "disable";
       msg = "bypassPermissions must be disabled";
     }
@@ -138,12 +143,21 @@ let
       msg = "chief's guide must hold no order of a deploy or a restart";
     }
     {
-      ok = lib.any (
-        e:
-        lib.hasPrefix "Reviewed Merge: " e
-        && lib.hasInfix "`sync-upstream-*` branch is merged with a merge commit" e
-      ) policy.autoMode.allow;
-      msg = "the Reviewed Merge entry must keep an upstream sync a merge commit";
+      ok =
+        lib.hasInfix "always needs a new approval" chiefGrants
+        && lib.hasInfix "a commit newer than that approval" chiefLimits
+        && !lib.hasInfix "--judged" factory.chief.instructions.text;
+      msg = "chief must merge no commit newer than the owner's approval";
+    }
+    {
+      ok =
+        lib.hasInfix "a pull request from a `sync-upstream-*` branch" chiefLimits
+        && lib.any (
+          e:
+          lib.hasPrefix "Reviewed Merge: " e
+          && lib.hasInfix "It never covers a pull request from a `sync-upstream-*` branch" e
+        ) policy.autoMode.allow;
+      msg = "only the owner merges an upstream sync: chief's job and the Reviewed Merge entry must both say so";
     }
     {
       # An entry that words a carve-out without the exception blocks chief's job.

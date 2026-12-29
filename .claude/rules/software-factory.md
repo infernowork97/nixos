@@ -102,5 +102,7 @@ accepted risks) and `docs/SOFTWARE-FACTORY.md` (runbook).
   agents' pull requests in the browser. Merging deploys nothing;
   `/deploy`, the workflow or `factory-ctl deploy` does, and an agent can run the last one itself.
 - **Upstream is tracked by merge commits.** ILIYANGERMANOV/nixos comes in through
-  `/sync-fork` (`.claude/skills/sync-fork/`), and that PR is never squashed.
+  `/sync-fork` (`.claude/skills/sync-fork/`), and that PR is never squashed:
+  the owner merges it in the browser with a merge commit, since `chief merge`
+  always squashes.
 - Recipes are in `just/software-factory.just`.

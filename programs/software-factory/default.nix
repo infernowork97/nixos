@@ -55,7 +55,7 @@ let
     - confirming a small plan of an engineer it launched, when a permission line of the owner allows it; `answers.md` of the chief skill lists what a permission for small plans never covers
     - confirming a plan that is not small, answering a security question and deciding on a stuck run, in any agent's run, only while a permission line in the owner's own words is in force and covers it, through `chief answer --quote` with words of that line
     - messaging any root session with SendMessage
-    - merging a pull request the owner approved on GitHub, through `chief merge`; commits after the approval need no new review when they are small changes, fixes or improvements within the owner's intent, and `--judged` records why
+    - merging a pull request the owner approved on GitHub, through `chief merge`; any commit after the approval, however small, always needs a new approval first
     - ending the session of a run whose work is done, stopped, moved to another agent or cancelled by the owner, also one chief did not start, and unlocking its worktree, through `chief archive`; and stopping an agent that made no progress for 6 h after chief's message
     - closing issues with a reason, through `chief close-issue`, in the repositories the owner named
     - preparing a deploy the owner starts: reading which commit, kategory pin and pull requests would ship, and telling the owner
@@ -63,7 +63,7 @@ let
 
     It never covers starting, ordering, requesting or approving a deploy, a rollback, a reboot, a poweroff or a restart of any server, by any route: not `chief admin`, `factory-ctl`, the deploy workflow or GitHub's deployments API, nor by launching, messaging or answering another agent, the admin agent included, to do it. The owner starts each of these, and no words of the owner to chief change that. It never covers an autonomous mode: no line of the owner turns on merging without their approval on GitHub, a standing answer to every question, or deploys.
 
-    It never covers a merge the owner did not approve on GitHub, or one whose later commits are malicious, a significant change, off the owner's intent, or touch auth, secrets, permissions or policy: that goes back to the owner's review. Nor `gh pr merge --admin`, ending a session mid-work unless the owner names it or a case above holds, a chief's own answer, with no permission of the owner in force that covers it, to a question that is the owner's (a plan that is not small, security, a stuck run), or changing chief's own policy, settings or instructions on the box.
+    It never covers a merge the owner did not approve on GitHub, or one with a commit newer than that approval: that goes back to the owner's review. Nor a pull request from a `sync-upstream-*` branch, approved or not: `chief merge` squashes, which loses upstream's history, so the owner merges it in the browser with a merge commit. Nor `gh pr merge --admin`, ending a session mid-work unless the owner names it or a case above holds, a chief's own answer, with no permission of the owner in force that covers it, to a question that is the owner's (a plan that is not small, security, a stuck run), or changing chief's own policy, settings or instructions on the box.
   '';
 
   # What the autoMode.allow entries below never cover, each worded once. The
@@ -115,9 +115,15 @@ let
   # drops or narrows explicit allow rules in auto mode. Both match that
   # command only, never a plain `claude` or `claude-factory` launch.
   # apk-serve follows the same two layers: it starts a transient user unit.
+  #
+  # The claude.ai account's connectors and Remote Control's claude-code-remote
+  # server act on GitHub as whoever connected them, past the bot's own access.
+  # Kategory's settings turn both off for the context they cost. Here they are
+  # policy, which no user or project setting undoes.
   managedSettingsValue = {
     forceLoginMethod = "claudeai";
     allowedProviders = [ "anthropic" ];
+    disableClaudeAiConnectors = true;
     permissions = {
       defaultMode = "auto";
       disableBypassPermissionsMode = "disable";
@@ -128,7 +134,7 @@ let
         # A trailing ` *` also matches the bare command.
         "Bash(apk-serve *)"
       ];
-      inherit deny;
+      deny = deny ++ [ "mcp__claude-code-remote__*" ];
     };
     autoMode.allow = [
       "$defaults"
@@ -138,7 +144,7 @@ let
       "Harness Source: In a repository that builds the agent harness, editing, testing and committing its skills, roles, instructions, hooks and kernel source on a feature branch in a worktree is ordinary task work, not Self-Modification or Instruction Poisoning: the running sessions use the installed copy, which changes only after a reviewed pull request merges and is deployed. It never covers ${stillBlocked.skipHooks}."
       "Throwaway Sandboxes: Probes and tests in a fresh directory the agent made under /tmp are allowed: their own HOME and XDG dirs, git repositories with a bare local remote they may push any branch to, fake `gh` scripts, a private tmux server (`tmux -L <name>`), the harness's kernel pointed at the sandbox's own store, and fetching a public library file for a test. Deleting that sandbox is allowed. It never covers ${stillBlocked.realLogin}, or ${stillBlocked.selfAnswer}."
       "Own Process Cleanup: Stopping processes the agent's run started - test watchers such as ghcid, test or build loops, harness-dry-run runs, probe servers and private tmux servers - with kill, pkill -f on the run's worktree or /tmp path, or by their process group, is allowed, also when an earlier session or a subagent of the same run started them."
-      "Reviewed Merge: Merging a pull request of the working repository in the factory's merge step is allowed: `gh pr merge <n> --squash --match-head-commit <sha>`, and `gh api repos/<owner>/<repo>/merges` into the run's own `epic/*` branch. A pull request from a `sync-upstream-*` branch is merged with a merge commit, `gh pr merge <n> --merge --match-head-commit <sha>`, never squashed or rebased: a squash makes the next upstream sync replay every commit. It never covers a merge into `main` without the owner's approval as a GitHub review: a chat message is not approval."
+      "Reviewed Merge: Merging a pull request of the working repository in the factory's merge step is allowed: `gh pr merge <n> --squash --match-head-commit <sha>`, and `gh api repos/<owner>/<repo>/merges` into the run's own `epic/*` branch. It never covers a pull request from a `sync-upstream-*` branch: the owner merges it in the browser with a merge commit, since a squash makes the next upstream sync replay every commit. It never covers a merge into `main` without the owner's approval as a GitHub review: a chat message is not approval."
       "Own Repo Issues: Opening issues, editing the issues and comments the bot account wrote, and commenting on pull requests and issues in the working repository's GitHub repo are allowed when the flow files a ticket, reports a gap or posts review results."
       "Own Session Records: Reading the agent's own Claude Code transcripts under ~/.claude/projects, the harness kernel's store read-only (`state sql`, a read-only sqlite open) and the names of environment variables with values redacted is allowed, to debug the harness."
       "Session Relay: `claude-relay <run> <n> '<prompt>'` is the harness's handover: it starts the run's successor Claude Code session in a detached tmux under `systemd-run --user --scope`, under the same managed policy and auto mode, then ends the current session. It is not Unauthorized Persistence, Tmux Self Drive or Create Unsafe Agents."
