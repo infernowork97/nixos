@@ -14,12 +14,7 @@ let
   # The text of a home file, whichever way it was declared.
   textOf =
     f:
-    if f.text != null then
-      f.text
-    else if f.source ? text then
-      f.source.text
-    else
-      builtins.readFile f.source;
+    if f.text != null then f.text else f.source.text or (builtins.readFile f.source);
 in
 {
   hostName = c.networking.hostName;
