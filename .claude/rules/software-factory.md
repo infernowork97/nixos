@@ -86,15 +86,16 @@ accepted risks) and `docs/SOFTWARE-FACTORY.md` (runbook).
   private repository names or anything that maps the server's attack surface
   beyond what the Nix config itself states. Private repositories are added on
   the box with `factory-ctl start` (the admin agent's `/start-repo`).
-- **The box is an HP Omen 15-ax005 laptop at home** 
+- **The box is an HP Omen 15-ax005 laptop at home**
   (`modules/nixos/server/platforms/omen.nix`):
   systemd-boot, lid and sleep disabled, Wi-Fi through NetworkManager from the
   `wifi-env` secret, public nameservers because the egress rules bar the agent
   account from the LAN. It is installed with nixos-anywhere from the operator
   machine over a wired link, inside `nix develop .#factory-install`.
-- **Agents still push as infernowork97.** They move to a bot account with write
-  access only: "Part 6" of the runbook has the steps. Until then `main`'s ruleset
-  requires a pull request with 0 approvals, and `chief merge` refuses, since the
+- **Agents still push as infernowork97.** They move to the bot account
+  `infernal-software-factory`, with write access only: "Part 6" of the
+  runbook has the steps. Until then `main`'s ruleset requires
+  a pull request with 0 approvals, and `chief merge` refuses, since the
   login in `/etc/kategory/approver` is the agents' own. Agents run `gh pr merge` only when
   the user asks, and into `main` only after infernowork97's approving review on
   GitHub, never on a chat message. So until the switch the owner merges the

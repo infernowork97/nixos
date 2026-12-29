@@ -9,7 +9,6 @@ paths:
   - "docs/adr/0005-*"
   - "modules/home-manager.nix"
   - "modules/home/factory/claude-factory.nix"
-  - "modules/nixos/user.nix"
   - "modules/nixos/server/ops.nix"
   - "modules/nixos/server/nix.nix"
   - "modules/nixos/server/tailscale.nix"

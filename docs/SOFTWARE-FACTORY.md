@@ -11,9 +11,9 @@ The box is an **HP Omen 15-ax005** (i7-6700HQ, 4 cores / 8 threads, 12 GB,
 1 TB SSD) at home on Wi-Fi, lid closed and plugged in. It is installed from
 the **operator machine**, an Ubuntu laptop, with nixos-anywhere over an
 Ubuntu Server that is wiped by the install. Agents work as the GitHub account
-**infernowork97** until the [bot switch](#part-6---move-the-agents-to-a-bot-account),
-and are driven from an Android phone through Claude Code
-Remote Control.
+**infernowork97** until the [switch](#part-6---move-the-agents-to-a-bot-account)
+to the bot **infernal-software-factory**, and are driven from an Android phone
+through Claude Code Remote Control.
 
 Every step is labelled with **where** it runs:
 
@@ -91,9 +91,9 @@ Copy the key (`tskey-auth-...`) somewhere temporary for step 8.
 ### 4. GitHub **[browser]**, signed in as infernowork97
 
 Agents push as infernowork97 itself until [Part
-6](#part-6---move-the-agents-to-a-bot-account) moves them to a bot. That account
-can merge its own pull requests, so main is guarded by a ruleset that
-requires a pull request. Agents merge into main only when you ask them to and
+6](#part-6---move-the-agents-to-a-bot-account) moves them to
+`infernal-software-factory`. infernowork97 can merge its own pull
+requests, so main is guarded by a ruleset that requires a pull request. Agents merge into main only when you ask them to and
 infernowork97 approved the pull request in a GitHub review; a chat message is
 not approval. GitHub lets nobody approve their own pull request, so until Part 6
 you merge the agents' pull requests in the browser. Merging deploys nothing: a
@@ -531,24 +531,29 @@ just factory-deploy        # then the admin password for sudo
 ## Part 6 - Move the agents to a bot account
 
 Once, about 30 minutes. After it, agents have write access only, and nothing
-reaches `main` without infernowork97's approval on GitHub. `<bot>` is the new login.
+reaches `main` without infernowork97's approval on GitHub. The bot is
+`infernal-software-factory`.
+
+| Done | Remains |
+|---|---|
+| the account (1), the invitations sent (2), the bot's name and email in the config (4) | the token (3, 4), the deploy (5), the SSH key (6), then steps 7 to 9 |
 
 Agents keep working until step 6. There, git pushes fail for the minute between
 removing the key from one account and adding it to the other.
 
-1. **Create the bot [browser].** A new GitHub account with its own email address
-   and 2FA. Save it in Bitwarden.
-2. **Invite it [browser, infernowork97].** In `nixos` and `Designer`, and in each
-   private repository on the box: **Settings** > **Collaborators** > add `<bot>`.
-   Then accept every invitation as `<bot>`. On a personal repository a
-   collaborator gets write access and never admin, so it cannot change rulesets.
+1. **Create the bot [browser].** Done: `infernal-software-factory`. Its login,
+   2FA included, belongs in Bitwarden.
+2. **Invite it [browser, infernowork97].** Done. Check that it covers `nixos`,
+   `Designer` and each private repository on the box (**Settings** >
+   **Collaborators**), and that the bot accepted every invitation. On a personal
+   repository a collaborator gets write access and never admin, so it cannot
+   change rulesets.
 3. **Create its token [browser, bot].** As in step 4.3: classic, scopes `repo`,
    `workflow`, `read:org`. The deploy token stays infernowork97's.
-4. **Change the config [operator]**, on a branch, in one pull request:
-   - `just edit-secrets software-factory`: replace the value of `gh-token` only.
-   - `hosts/software-factory/configuration.nix`: `fullName = "<bot>"` and
-     `email = "<id>+<bot>@users.noreply.github.com"`, with the id from
-     `gh api users/<bot> --jq .id`. Leave `kategory/approver` at infernowork97.
+4. **Put the token in the config [operator]**, on a branch, in a pull request:
+   `just edit-secrets software-factory`, and replace the value of `gh-token` only.
+   `hosts/software-factory/configuration.nix` already has the bot's name and
+   email. `kategory/approver` stays infernowork97.
 5. **Merge and deploy.**
    - Finish open `~/.10x` runs, and merge or close the agents' open pull requests:
      GitHub never lets an author approve their own, and those are infernowork97's.
@@ -556,21 +561,21 @@ removing the key from one account and adding it to the other.
    - Merge the pull request, then `/deploy`. It restarts the repositories' servers.
    - **[factory]** `systemctl --user restart claude-rc-admin claude-rc-chief`, so
      no server keeps the old token. This ends their sessions.
-   - Go straight on: until step 6, `gh` is `<bot>` while git still pushes as
+   - Go straight on: until step 6, `gh` is the bot while git still pushes as
      infernowork97, and new commits show as Unverified.
 6. **Move the SSH key [browser].** GitHub allows a key on one account only. Open
    two windows, one per account, and have the key ready (`just factory-gh-key`
    prints it).
    - infernowork97: **Settings** > **SSH and GPG keys**: delete `software-factory`
      under both Authentication keys and Signing keys. No other key.
-   - `<bot>`, right away: **New SSH key** twice, as Authentication Key and as
+   - The bot, right away: **New SSH key** twice, as Authentication Key and as
      Signing Key.
-7. **Verify [factory].** Both must name `<bot>`:
+7. **Verify [factory].** Both must name `infernal-software-factory`:
    ```sh
    ssh -T git@github.com
    GH_TOKEN=$(cat /run/secrets/gh-token) gh api user --jq .login
    ```
-   Then have an agent open a small pull request: its author is `<bot>` and its
+   Then have an agent open a small pull request: its author is the bot and its
    commits show as Verified.
 8. **Revoke the old token [browser, infernowork97].** Delete the classic token
    `software-factory`. Keep `software-factory-deploy`.

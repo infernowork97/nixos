@@ -4,17 +4,9 @@
 # An option upstream renames breaks this file: point it at the new name.
 c:
 let
-  inherit (builtins) mapAttrs attrNames removeAttrs;
-  sub =
-    names:
-    builtins.intersectAttrs (
-      builtins.listToAttrs (
-        map (n: {
-          name = n;
-          value = null;
-        }) names
-      )
-    );
+  inherit (builtins) mapAttrs attrNames;
+  keep = wanted: set: removeAttrs set (builtins.filter (n: !wanted n) (attrNames set));
+  sub = names: keep (n: builtins.elem n names);
   # The name of a file in the store, without the hash each commit changes.
   fileName =
     path: builtins.elemAt (builtins.match "([a-z0-9]{32}-)?(.*)" (baseNameOf (toString path))) 1;
@@ -53,28 +45,18 @@ in
   nameservers = c.networking.nameservers;
   enableIPv6 = c.networking.enableIPv6;
   timeZone = c.time.timeZone;
-  users =
-    mapAttrs
-      (_: u: {
-        inherit (u)
-          uid
-          isNormalUser
-          extraGroups
-          linger
-          description
-          hashedPasswordFile
-          ;
-        keys = u.openssh.authorizedKeys.keys;
-        keyFiles = map toString u.openssh.authorizedKeys.keyFiles;
-      })
-      (
-        builtins.listToAttrs (
-          map (n: {
-            name = n;
-            value = c.users.users.${n};
-          }) (builtins.filter (n: c.users.users.${n}.isNormalUser || n == "root") (attrNames c.users.users))
-        )
-      );
+  users = mapAttrs (_: u: {
+    inherit (u)
+      uid
+      isNormalUser
+      extraGroups
+      linger
+      description
+      hashedPasswordFile
+      ;
+    keys = u.openssh.authorizedKeys.keys;
+    keyFiles = map toString u.openssh.authorizedKeys.keyFiles;
+  }) (keep (n: n == "root" || c.users.users.${n}.isNormalUser) c.users.users);
   allKeys = builtins.concatMap (n: c.users.users.${n}.openssh.authorizedKeys.keys) (
     attrNames c.users.users
   );
@@ -151,9 +133,7 @@ in
     attrNames c.systemd.services
   );
   factoryTimers = mapAttrs (_: t: t.timerConfig) (
-    removeAttrs c.systemd.timers (
-      builtins.filter (n: builtins.match "factory.*" n == null) (attrNames c.systemd.timers)
-    )
+    keep (n: builtins.match "factory.*" n != null) c.systemd.timers
   );
   tmpfiles = c.systemd.tmpfiles.rules;
   etc = builtins.filter (n: builtins.match "(claude|kategory).*" n != null) (
@@ -173,7 +153,7 @@ in
       git = { inherit (h.programs.git.settings.user) name email; };
       services = mapAttrs (
         _: s:
-        builtins.removeAttrs (s.Service or { }) [
+        removeAttrs (s.Service or { }) [
           "ExecStart"
           "Environment"
         ]
