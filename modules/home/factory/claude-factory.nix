@@ -15,8 +15,7 @@
 }:
 
 let
-  claude = inputs.kategory.lib.claude-code {
-    inherit pkgs lib;
+  claude = kategory.lib.claude-code {
     profiles.factory = [ factory.profile ];
     theme = themeConfig;
     secrets = secretsConfig;
@@ -24,9 +23,9 @@ let
     # an admin session, and with it a deploy or a restart (ADR 0007).
   };
   factory = import "${root}/adapters/software-factory.nix" { inherit inputs pkgs; };
-  inherit (import "${root}/adapters/kategory.nix" { inherit inputs pkgs; }) playwright;
+  kategory = import "${root}/adapters/kategory.nix" { inherit inputs pkgs; };
   kotlin = import "${root}/adapters/kotlin.nix" { inherit inputs pkgs; };
-  harnessDryRun = inputs.kategory.lib.harness-dry-run { inherit pkgs; };
+  harnessDryRun = kategory.lib.harness-dry-run { };
 
   remoteControl = factory.mkRemoteControl {
     claude = claude.factory.wrapper;
@@ -77,7 +76,7 @@ let
       "AGENT_RELAY=claude-relay"
     ]
     ++ lib.mapAttrsToList (name: value: "${name}=${value}") (
-      playwright.env // kotlin.android.env // gitOverrides
+      kategory.playwright.env // kotlin.android.env // gitOverrides
     );
     # Belt and braces with forceLoginMethod in the managed settings: nothing
     # may steer a session towards API billing or another endpoint.

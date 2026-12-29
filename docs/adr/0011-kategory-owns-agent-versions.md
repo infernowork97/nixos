@@ -72,3 +72,8 @@ There are no personal machines here, only the software factory, so the
 Dependabot group: only `/sync-fork` moves the pin, after reviewing kategory's
 commits between the two revisions. See
 [ADR 0007](0007-software-factory.md).
+
+Kategory's nixpkgs no longer follows ours. Its fixed-output hashes hold only for
+the nixpkgs it pins, so `qa-tools` failed to build with ours.
+`adapters/kategory.nix` builds everything of kategory with its own pin. The cost
+is a second nixpkgs in the closure. The `home-manager` and `deslop` follows stay.

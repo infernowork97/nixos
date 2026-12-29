@@ -17,6 +17,8 @@ Dependabot splits nix inputs into `nixpkgs-core` and `ungrouped` (a catch-all ma
 
 **Kategory's own lock picks the Claude Code version**, so moving the pin can move Claude Code. Kategory probes each version before it takes it. See `docs/adr/0011-kategory-owns-agent-versions.md`.
 
+**Kategory builds with the nixpkgs its own lock pins**, not ours: its fixed-output hashes hold only for that one. `adapters/kategory.nix` binds it, so never pass our `pkgs` to kategory or add a `nixpkgs.follows`. After changing `kategory`'s `inputs` in `flake.nix`, relock with `nix flake lock --override-input kategory github:Ivy-Apps/kategory/<the locked rev>`: a plain `nix flake lock` resolves a dropped `follows` to the branch's newest commit, not kategory's pin.
+
 **Kategory's binary cache is not trusted**, so the box compiles it. Never add its substituter or key, nor pass `--accept-flake-config`.
 
 To hold back a bad Claude Code:

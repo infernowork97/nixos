@@ -1,7 +1,7 @@
 { inputs, pkgs, ... }:
 let
   k = import ./kategory.nix { inherit inputs pkgs; };
-  agents = inputs.kategory.lib.agents { inherit pkgs; };
+  agents = k.lib.agents { };
 in
 import ../programs/software-factory/default.nix {
   inherit pkgs;

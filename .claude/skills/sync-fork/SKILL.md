@@ -102,7 +102,8 @@ hand. A cherry-pick or a squash would fork the history from upstream.
 
 `flake.lock` starts from the fork's, then only kategory moves:
 `nix flake lock --override-input kategory github:Ivy-Apps/kategory/<new rev>`.
-Check that no other input of ours moved.
+Check that no other input of ours moved. Kategory's own nixpkgs moves with it,
+to the rev in kategory's `flake.lock`: never make it follow ours.
 
 Then commit it as `Merge upstream <cut short sha> (#<pr>) into the fork`,
 where `#<pr>` is upstream's PR number from the cut commit's subject.
@@ -143,7 +144,7 @@ Complete when every check below passes on the final commit:
 6. `git grep -n -i -e iliyangermanov -e ivybot -e ivywallet -e hetzner -e lenovo`
    lists only intended references.
 7. The host evaluation from `CLAUDE.md`'s Checks, then a full build of its
-   `system.build.toplevel`: only that proves kategory compiles with our nixpkgs.
+   `system.build.toplevel`: only that proves kategory compiles on the box.
    It is long, so follow the instructions you have on long checks.
 8. `nix develop .#default -c just check` once.
 

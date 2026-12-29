@@ -102,8 +102,8 @@ mutation-diff $base="origin/main": (_kategory "mutation" "diff" base)
 mutation: (_kategory "mutation" "full")
 
 # Runs kategory's package PKG as this flake's lock pins it. `--impure` on
-# purpose: `getFlake` keeps this flake's `follows`, so kategory builds with
-# this nixpkgs; `--inputs-from .` would drop them. The `''` names the
+# purpose: `getFlake` keeps this flake's lock and `follows` for kategory's
+# inputs; `--inputs-from .` would drop them. The `''` names the
 # expression itself as the installable: without it `nix run` reads the first of
 # ARGS as an attribute path into the expression.
 [private]

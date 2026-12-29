@@ -130,8 +130,8 @@ edited from here, and only `/sync-fork` moves the pin.**
 
 Its rules, ADRs, vision and install docs live there too. Kategory's lock picks the
 Claude Code version. The box compiles kategory: its binary cache is not trusted.
-`adapters/kategory.nix` binds every kategory path nixos uses besides its `lib`,
-`packages` and `homeModules`.
+`adapters/kategory.nix` binds kategory's `lib` and every path of it nixos uses,
+with the nixpkgs kategory pins. Only `homeModules` is read directly.
 
 This repository owns the consumer side: the `factory` profile
 (`programs/software-factory/profile/`), the managed policy, chief's job and guide,

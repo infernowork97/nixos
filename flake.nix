@@ -29,15 +29,14 @@
       inputs.nixpkgs.follows = "nixpkgs";
     };
     # Kategory, the agent harness: the agents, Claude Code and OpenCode
-    # configs and their helpers. It shares these three inputs, so following
-    # them keeps one nixpkgs. Its other inputs stay on its own lock, which picks
-    # the Claude Code version kategory tested. adapters/kategory.nix binds its
-    # internal paths. Always built on the box: kategory's own binary cache is
-    # not trusted anywhere here. /sync-fork alone moves this pin.
+    # configs and their helpers. Its nixpkgs stays on its own lock, because its
+    # fixed-output hashes hold only there, and so does the Claude Code version
+    # it tested. adapters/kategory.nix binds it all to that nixpkgs. Always built
+    # on the box: kategory's own binary cache is not trusted anywhere here.
+    # /sync-fork alone moves this pin.
     kategory = {
       url = "github:Ivy-Apps/kategory";
       inputs = {
-        nixpkgs.follows = "nixpkgs";
         deslop.follows = "deslop";
         home-manager.follows = "home-manager";
       };
@@ -96,7 +95,7 @@
         pkgs:
         let
           k = import ./adapters/kategory.nix { inherit inputs pkgs; };
-          agents = inputs.kategory.lib.agents { inherit pkgs; };
+          agents = k.lib.agents { };
           # Every Neovim check shares one build of the real editor.
           nvimChecks = import ./programs/nvim/check.nix {
             inherit pkgs inputs;
@@ -131,7 +130,7 @@
           # formatter, and that <leader>tt runs `pytest <file>`.
           nvim-python = nvimChecks.python;
 
-          # Spell check. Pinned to the locked nixpkgs deliberately: typos' dictionary
+          # Spell check. Pinned to kategory's locked nixpkgs deliberately: typos' dictionary
           # is its product and grows with every release, so a floating version could
           # turn CI red with no change to this repo. Sees only the committed
           # `.typos.toml`, never the private global allowlist.
@@ -171,10 +170,7 @@
 
           # Static analysis of .github/: pinned actions, token permissions,
           # credential persistence. Offline, against `.github/zizmor.yml`.
-          zizmor = k.zizmorCheck {
-            inherit pkgs;
-            src = self;
-          };
+          zizmor = k.zizmorCheck { src = self; };
 
           # Markdown links to a missing file or #anchor fail the build.
           # --offline: local links only, so the sandbox needs no network.
@@ -258,12 +254,11 @@
         // (
           let
             softwareFactory = import ./adapters/software-factory.nix { inherit inputs pkgs; };
-            claude = inputs.kategory.lib.claude-code {
-              inherit pkgs;
+            claude = k.lib.claude-code {
               profiles.factory = [ softwareFactory.profile ];
             };
             shell = k.shellChecks {
-              inherit pkgs claude;
+              inherit claude;
               inherit (agents) state;
               root = ownFiles;
               ownSuites = [ (pkgs.lib.path.append ownFiles "programs/software-factory") ];
@@ -279,12 +274,12 @@
             shell-tests = softwareFactory.shellTests;
           }
           // k.pythonChecks {
-            inherit pkgs claude;
+            inherit claude;
             inherit (agents) guards state;
             # Only its hook adapter, which needs no OpenCode package.
-            opencode = inputs.kategory.lib.opencode { inherit pkgs; };
+            opencode = k.lib.opencode { };
             # Only its fake gh, which needs no Claude Code.
-            fakeGh = (inputs.kategory.lib.harness-dry-run { inherit pkgs; }).gh;
+            fakeGh = (k.lib.harness-dry-run { }).gh;
             root = ownFiles;
           }
           // import ./programs/tech-checks/lua.nix {
