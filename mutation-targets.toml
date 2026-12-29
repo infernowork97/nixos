@@ -3,3 +3,6 @@
 [python.modules]
 apk_serve = "programs/software-factory/apk_serve.py"
 disk_plan = "programs/software-factory/disk_plan.py"
+
+# Required by the tool, also when no test needs an extra file.
+[python.test-support]
