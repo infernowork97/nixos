@@ -297,8 +297,12 @@ network, and the repository changed owner. What changed, and what it costs:
 - **A bot account, replacing "No bot account" above once it is live.** The
   agents move to an account with write access only; the steps are in Part 6 of
   the runbook. infernowork97 approves on GitHub and is the one login in the
-  root-owned `/etc/kategory/approver`. The rulesets then require one approval,
-  so GitHub, not a skill's rule, keeps a merge from happening without the owner.
+  root-owned `/etc/kategory/approver`. The rulesets then require one approval
+  from the code owner, infernowork97 in each `.github/CODEOWNERS`, and dismiss
+  it on a new push. So GitHub, not a skill's rule, keeps a merge from happening
+  without the owner, and the bot's own approval counts for nothing.
+  The claude.ai GitHub connector and the Claude GitHub App, the box's other way
+  to act as infernowork97, are removed, and the managed policy keeps connectors off.
   Until the switch, agents are infernowork97, the rulesets require 0 approvals,
   and `chief merge` refuses because the approver is the agents' own login.
   No agent merges into `main` until then: a chat message is not approval, so the

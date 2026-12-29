@@ -32,7 +32,8 @@ echo "Tailscale admin console > Settings > Keys: a one-off, pre-approved auth ke
 echo "tagged tag:factory. Apply tailscale/policy.hujson first (just tailscale-apply)."
 set_secret tailscale-authkey "Tailscale auth key"
 
-echo "infernowork97 > Settings > Developer settings > Tokens (classic):"
+echo "infernal-software-factory (infernowork97 before Part 6 of the guide) >"
+echo "Settings > Developer settings > Tokens (classic):"
 echo "scopes 'repo', 'workflow' and 'read:org'."
 set_secret gh-token "GitHub token (ghp_...)"
 
