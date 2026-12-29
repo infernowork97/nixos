@@ -9,13 +9,13 @@
   environment.etc."kategory/approver".text = "infernowork97\n";
 
   myConfig = {
-    # The agent account commits as infernowork97, a secondary account kept for
-    # the factory. main is guarded by a ruleset (pull request required, no force
-    # pushes, no deletion). Agents merge only when the user asks.
+    # The agent account commits as a bot with write access only. main is guarded
+    # by a ruleset (pull request required, no force pushes, no deletion), and a
+    # merge into it needs infernowork97's approval on GitHub.
     user = {
       name = "factory";
-      fullName = "infernowork97";
-      email = "263571817+infernowork97@users.noreply.github.com";
+      fullName = "infernal-software-factory";
+      email = "375128574+infernal-software-factory@users.noreply.github.com";
     };
 
     # The operator machine's key.
