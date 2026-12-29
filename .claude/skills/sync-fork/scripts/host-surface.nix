@@ -1,5 +1,6 @@
 # What a sync must not change unseen on the evaluated host: how it boots and is
-# reached, who may log in, whose identity and approval it uses, what it trusts.
+# reached, who may log in, whose identity and approval it uses, what it trusts,
+# and what its agents are told they may do.
 # Secrets appear as declarations, never values: evaluating decrypts nothing.
 # An option upstream renames breaks this file: point it at the new name.
 c:
@@ -10,6 +11,15 @@ let
   # The name of a file in the store, without the hash each commit changes.
   fileName =
     path: builtins.elemAt (builtins.match "([a-z0-9]{32}-)?(.*)" (baseNameOf (toString path))) 1;
+  # The text of a home file, whichever way it was declared.
+  textOf =
+    f:
+    if f.text != null then
+      f.text
+    else if f.source ? text then
+      f.source.text
+    else
+      builtins.readFile f.source;
 in
 {
   hostName = c.networking.hostName;
@@ -61,13 +71,15 @@ in
     attrNames c.users.users
   );
   sshd = {
-    inherit (c.services.openssh) enable openFirewall ports;
-    inherit (c.services.openssh.settings)
-      AllowUsers
-      PermitRootLogin
-      PasswordAuthentication
-      KbdInteractiveAuthentication
-      AllowTcpForwarding
+    inherit (c.services.openssh)
+      enable
+      openFirewall
+      ports
+      settings
+      authorizedKeysFiles
+      authorizedKeysCommand
+      authorizedKeysCommandUser
+      extraConfig
       ;
   };
   sudo = { inherit (c.security.sudo) wheelNeedsPassword execWheelOnly extraRules; };
@@ -77,6 +89,7 @@ in
       enable
       openFirewall
       extraUpFlags
+      extraSetFlags
       authKeyFile
       ;
   };
@@ -87,22 +100,8 @@ in
     deploy = sub [ "repo" "environment" ] c.myConfig.factory.deploy;
   };
   factoryOptions = attrNames c.myConfig.factory;
-  nixSettings = sub [
-    "substituters"
-    "extra-substituters"
-    "trusted-substituters"
-    "trusted-public-keys"
-    "extra-trusted-public-keys"
-    "trusted-users"
-    "allowed-users"
-    "sandbox"
-    "accept-flake-config"
-    "max-jobs"
-    "cores"
-    "min-free"
-    "max-free"
-    "allow-import-from-derivation"
-  ] c.nix.settings;
+  nixSettings = c.nix.settings;
+  nixExtraOptions = c.nix.extraOptions;
   secrets = mapAttrs (
     _: s:
     sub [ "owner" "mode" "path" "sopsFile" "neededForUsers" ] (s // { sopsFile = fileName s.sopsFile; })
@@ -136,9 +135,8 @@ in
     keep (n: builtins.match "factory.*" n != null) c.systemd.timers
   );
   tmpfiles = c.systemd.tmpfiles.rules;
-  etc = builtins.filter (n: builtins.match "(claude|kategory).*" n != null) (
-    attrNames c.environment.etc
-  );
+  etc = attrNames c.environment.etc;
+  managedPolicy = builtins.fromJSON c.environment.etc."claude-code/managed-settings.json".source.text;
   approver =
     if c.environment.etc ? "kategory/approver" then
       c.environment.etc."kategory/approver".text
@@ -150,6 +148,14 @@ in
       h = c.home-manager.users.${c.myConfig.user.name};
     in
     {
+      files = attrNames h.home.file;
+      # What chief and the admin agent are told and allowed, and the account's
+      # own nix.conf.
+      texts = mapAttrs (_: textOf) (
+        keep (
+          n: builtins.match "(chief|admin)/(CLAUDE.md|.claude/settings.json)|.*nix/nix.conf" n != null
+        ) h.home.file
+      );
       git = { inherit (h.programs.git.settings.user) name email; };
       services = mapAttrs (
         _: s:

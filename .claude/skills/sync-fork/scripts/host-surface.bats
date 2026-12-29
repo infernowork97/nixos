@@ -4,6 +4,7 @@
 # a commit with the surface.json that commit holds, and fails where it holds none.
 
 bats_load_library test_helper.bash
+bats_require_minimum_version 1.5.0
 
 setup() {
   export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null
@@ -34,7 +35,7 @@ compare() { bash "$BATS_TEST_DIRNAME/host-surface.sh" "$@"; }
   host '{"approver": "a", "keys": ["k1"]}' before
   host '{"keys": ["k1"], "approver": "a"}' after
 
-  run compare before after
+  run --separate-stderr compare before after
 
   [ "$status" -eq 0 ]
   [ -z "$output" ]
@@ -44,10 +45,30 @@ compare() { bash "$BATS_TEST_DIRNAME/host-surface.sh" "$@"; }
   host '{"keys": ["k1"]}' before
   host '{"keys": ["k1", "k2"]}' after
 
-  run compare before after
+  run --separate-stderr compare before after
 
   [ "$status" -eq 1 ]
   [[ "$output" == *'+    "k2"'* ]]
+}
+
+@test "a key, a cache and a key file added together are each shown" {
+  host '{
+    "allKeys": ["ssh-ed25519 OWNER"],
+    "nixExtraOptions": "keep-outputs = true\nwarn-dirty = false",
+    "sshd": {"authorizedKeysFiles": ["%h/.ssh/authorized_keys"]}
+  }' before
+  host '{
+    "allKeys": ["ssh-ed25519 OWNER", "ssh-ed25519 STRANGER"],
+    "nixExtraOptions": "keep-outputs = true\nextra-substituters = https://cache.example\nwarn-dirty = false",
+    "sshd": {"authorizedKeysFiles": ["%h/.ssh/authorized_keys", "/etc/more-keys"]}
+  }' after
+
+  run --separate-stderr compare before after
+
+  [ "$status" -eq 1 ]
+  [[ "$output" == *'+    "ssh-ed25519 STRANGER"'* ]]
+  [[ "$output" == *'+    "extra-substituters = https://cache.example"'* ]]
+  [[ "$output" == *'+      "/etc/more-keys"'* ]]
 }
 
 @test "a commit that does not evaluate is an error, never no change" {
@@ -56,17 +77,17 @@ compare() { bash "$BATS_TEST_DIRNAME/host-surface.sh" "$@"; }
   git commit --quiet -m broken
   git tag after
 
-  run compare before after
+  run --separate-stderr compare before after
 
   [ "$status" -eq 2 ]
-  [[ "$output" == *"cannot evaluate after"* ]]
+  [[ "$stderr" == *"cannot evaluate after"* ]]
 }
 
 @test "an unknown ref is an error" {
   host '{"keys": []}' before
 
-  run compare before nowhere
+  run --separate-stderr compare before nowhere
 
   [ "$status" -eq 2 ]
-  [[ "$output" == *"no such commit: nowhere"* ]]
+  [[ "$stderr" == *"no such commit: nowhere"* ]]
 }

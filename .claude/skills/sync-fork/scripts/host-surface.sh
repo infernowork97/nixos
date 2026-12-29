@@ -20,14 +20,16 @@ main() {
   }
 }
 
-# The host surface of commit $1, as sorted JSON.
+# The host surface of commit $1, as sorted JSON. A text of many lines becomes a
+# list of them, so the diff shows the line that changed.
 surface() {
   local rev common
   rev=$(git rev-parse --verify --quiet "$1^{commit}") || die "no such commit: $1"
   common=$(git rev-parse --path-format=absolute --git-common-dir)
-  nix eval --json --no-accept-flake-config \
+  nix eval --quiet --json --no-accept-flake-config \
     "git+file://$common?rev=$rev#nixosConfigurations.software-factory.config" \
-    --apply "$(<"$(dirname "${BASH_SOURCE[0]}")/host-surface.nix")" | jq -S . ||
+    --apply "$(<"$(dirname "${BASH_SOURCE[0]}")/host-surface.nix")" |
+    jq -S 'walk(if type == "string" and contains("\n") then split("\n") else . end)' ||
     die "cannot evaluate $1"
 }
 

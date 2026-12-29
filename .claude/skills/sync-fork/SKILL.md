@@ -66,8 +66,11 @@ verdict: **take**, **adapt** or **skip**. A theme is done when it answers each o
 gh api "repos/Ivy-Apps/kategory/compare/<old>...<new>" --jq '.status, .total_commits, (.commits[] | .sha[:8] + " " + (.commit.message | split("\n")[0]))'
 ```
 
-- `status` must be `ahead`; `diverged` or `behind` goes to the user. The API lists
-  250 commits at most: past that, use a clone in its own directory under `/tmp`.
+- `status` must be `ahead`; `diverged` or `behind` goes to the user.
+- Read the diff in a clone, in its own new directory under `/tmp`, since the API
+  cuts off at 300 files and 250 commits:
+  `git clone --filter=blob:none --no-checkout https://github.com/Ivy-Apps/kategory.git <dir>`,
+  then `git -C <dir> diff <old> <new> -- <path>`.
 - Read the diff of its permissions and deny rules, hooks, identities, settings,
   `chief` and the default model. List each change for the user. A theme you would
   skip cannot be left out: the pin takes all of it, or an older rev is pinned.
@@ -84,6 +87,12 @@ gh api "repos/Ivy-Apps/kategory/compare/<old>...<new>" --jq '.status, .total_com
 Ask about a real conflict with the fork, or a change whose fit is unclear.
 Recommend the fork's side on a conflict. Settle the rest from the protected
 surface yourself.
+
+One question per message, readable on a phone: what changes for the user in one
+plain sentence, what happens if they say no, then the options. No file paths,
+commit ids or this skill's own words (cut, theme, protected surface,
+take/adapt/skip). Example: "Upstream lets chief deploy by itself while you sleep.
+Today only you can deploy. A) Keep it that way (recommended) B) Allow it".
 
 ## 5. Merge
 
@@ -102,7 +111,8 @@ hand. A cherry-pick or a squash would fork the history from upstream.
 
 `flake.lock` starts from the fork's, then only kategory moves:
 `nix flake lock --override-input kategory github:Ivy-Apps/kategory/<new rev>`.
-Check that no other input of ours moved. Kategory's own nixpkgs moves with it,
+Check that `git diff origin/main -- flake.lock` touches only kategory's nodes.
+Kategory's own nixpkgs moves with it,
 to the rev in kategory's `flake.lock`: never make it follow ours.
 
 Then commit it as `Merge upstream <cut short sha> (#<pr>) into the fork`,
@@ -125,7 +135,8 @@ Complete when every check below passes on the final commit:
    `git diff origin/main HEAD -- <path>`. Deleted paths that came back are
    the paths both in `git diff --diff-filter=A --name-only origin/main HEAD`
    and in the fork's deletions; there are none. Each difference is a change
-   the user or triage accepted.
+   the user or triage accepted. Read all of `programs/software-factory/` this
+   way: a new power for chief or the admin agent merges in without a conflict.
 3. Each skipped theme: for every path its commits touch
    (`git show --name-only --format= <commit>`), read
    `git diff origin/main HEAD -- <path>`. Each is empty, or its difference
@@ -133,14 +144,24 @@ Complete when every check below passes on the final commit:
 4. **The evaluated host, before and after:**
    `bash .claude/skills/sync-fork/scripts/host-surface.sh origin/main HEAD`.
    It prints no secret and builds nothing. Every line it prints is a difference
-   the user accepted, listed in the PR.
+   the user accepted, listed in the PR. It also prints the texts that say what
+   agents may do: the managed policy, chief's and the admin agent's. Show the user
+   each changed sentence of those, in plain words.
+   Exit 2 is a failed comparison, never "no change". `Could not resolve host`
+   means nix's name lookup on the box is broken: tell the user, and do not go on
+   without this check.
 5. **Silent additions.** A clean merge adds these without a conflict, so read
    them in the output of 4 and in the diff. None is new unless the user said so:
-   - SSH keys: `adminKeys`, `allKeys`, `users.*.keys`, and any new key file;
+   - SSH keys: `adminKeys`, `allKeys`, `users.*.keys`, `sshd`, and any new key file;
    - `approver`, `myUser`, `home.git`: whose identity and approval;
    - `factory.deploy` and `factory.repos`;
-   - `nixSettings`: substituters, trusted public keys, trusted users;
+   - `nixSettings`, `nixExtraOptions`, the agent's own `nix.conf`: substituters,
+     trusted public keys, trusted users;
    - secret recipients in `.sops.yaml`, and secrets in `.github/workflows/`.
+
+   No output from 4 is not proof: it cannot see `nixConfig` in `flake.nix`, for
+   one. Read every hit of
+   `git diff origin/main HEAD | rg -n '^\+.*(ssh-(ed25519|rsa)|authorizedKeys|substituters|trusted-public-keys|nixConfig|approver|extraOptions)'`.
 6. `git grep -n -i -e iliyangermanov -e ivybot -e ivywallet -e hetzner -e lenovo`
    lists only intended references.
 7. The host evaluation from `CLAUDE.md`'s Checks, then a full build of its
@@ -152,9 +173,10 @@ Complete when every check below passes on the final commit:
 
 Use `pr-description`. The body lists the themes of upstream and of kategory with
 their verdicts, both kategory revs, and the accepted host differences. It states:
-**merge with a merge commit, never squash or rebase, or the next sync replays
-these commits.** Wait for green CI and report the PR. The user approves, merges
-and deploys. Say when the deploy needs open `~/.10x` runs finished first.
+**merge in the browser with "Create a merge commit", never squash or rebase, or
+the next sync replays these commits.** No agent merges it: `chief merge` always
+squashes. Wait for green CI and report the PR. The user approves, merges and
+deploys. Say when the deploy needs open `~/.10x` runs finished first.
 
 A PR opened by the approver's own account cannot be approved by them.
 
@@ -170,10 +192,14 @@ a file through a move or rename (`git log --follow`).
 - No file that adds keys, an approver or repositories for every host
   (upstream's `modules/admin-keys.nix`, `modules/nixos/server/factory-defaults.nix`).
 - **Chief's limits:** no deploy, restart or rollback by any route, no autonomous
-  mode, and `chief merge` only after approval on GitHub. They live in `chiefJob`,
-  chief's settings, `chief/guide.md`, `admin/CLAUDE.md` and `/deploy`, and
-  `programs/software-factory/check.nix` asserts them: never relax that check.
+  mode, `chief merge` only after approval on GitHub, a new approval for any later
+  commit, and no merge of a sync PR. They live in `chiefJob`, chief's settings,
+  `chief/guide.md` and everything under `programs/software-factory/admin/`, every
+  skill included. `programs/software-factory/check.nix` asserts most of them:
+  never relax that check.
   `modules/home/factory/claude-factory.nix` sets no `adminFolder`.
+- The managed policy keeps claude.ai connectors and `claude-code-remote` off.
+- `.github/CODEOWNERS`: `* @infernowork97` alone.
 - `remoteControlArgs` in `programs/software-factory/default.nix`: 3 sessions per
   repository.
 - `programs/software-factory/profile/agent.md`: merge only when the user asks,
