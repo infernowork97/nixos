@@ -12,9 +12,7 @@ let
   fileName =
     path: builtins.elemAt (builtins.match "([a-z0-9]{32}-)?(.*)" (baseNameOf (toString path))) 1;
   # The text of a home file, whichever way it was declared.
-  textOf =
-    f:
-    if f.text != null then f.text else f.source.text or (builtins.readFile f.source);
+  textOf = f: if f.text != null then f.text else f.source.text or (builtins.readFile f.source);
 in
 {
   hostName = c.networking.hostName;
