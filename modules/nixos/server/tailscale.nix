@@ -22,6 +22,9 @@
       "--advertise-tags=tag:factory"
       "--accept-dns=false"
     ];
+    # extraUpFlags apply at the first join only: set it again on every start, or
+    # a node that drifted keeps MagicDNS and the agent account cannot resolve.
+    extraSetFlags = [ "--accept-dns=false" ];
   };
 
   # Every root path in the October 2026 Tailscale SSH flaws (Unix-socket -L,
